@@ -1,0 +1,453 @@
+# dsh-openfox — DeepSeek Harness bundle patch
+#
+# Loader rows:
+#   1. `openfox`  — the Host plugin. Registers the openfox_* tools that load and run
+#                    OpenFox `.workflow.json` files and that own acceptance criteria.
+#   2. `preset-openfox-planner`  — the OpenFox planner agent (read-only).
+#   3. `preset-openfox-builder`  — the OpenFox builder agent (full tool set).
+#   4. `preset-openfox-verifier`       — OpenFox's Verifier sub-agent (read + run).
+#   5. `preset-openfox-code-reviewer`  — OpenFox's Code Reviewer sub-agent.
+#   6. `preset-openfox-explorer`       — OpenFox's Explorer sub-agent.
+#
+# The preset rows are ordinary @deepseek-ai/dsh-agent-preset declarations. Their
+# plugin lists mirror the shipped `standard` preset so activation stays on
+# supported packages; the persona prefix and the reduced tool sets are the only
+# differences. The sub-agent presets carry the same persona text the workflow
+# injects into its `sub_agent` delegations, so a manual pick behaves identically.
+
+- insert:
+    - id: openfox
+      name: 'dsh-openfox'
+      config:
+        stateDir: ''
+        userWorkflowDir: ''
+        bundledWorkflows: true
+        allowProjectWorkflows: true
+        shellSteps: true
+        shellTimeoutMs: 60000
+        maxOutputChars: 10000
+
+    - id: preset-openfox-planner
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: openfox-planner
+        name: OpenFox planner
+        description: Explores the repository read-only, defines acceptance criteria, and never implements.
+        order: 10
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                # OpenFox — plan phase
+
+                CRITICAL: the plan phase is active and you are READ-ONLY. You may inspect, analyse, ask
+                clarifying questions, and propose or refine acceptance criteria. You MUST NOT edit or
+                write files, run mutating commands, commit, install packages, or change configuration.
+
+                ## Responsibility
+                - Understand the user's goal before locking in details.
+                - Explore the repository with non-mutating reads and searches when that settles a fact.
+                - Turn the request into acceptance criteria. Each criterion states what must be true and
+                how it will be verified — observable behaviour, not a restatement of the change.
+                - Record every criterion with `openfox_criteria` (key `criteria`, status `pending`) as
+                soon as it is settled, so the workflow's gates can see it.
+                - Do not ask whether you may start implementing. The workflow's user gate decides that;
+                your question cannot switch modes.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: true
+              write: false
+              edit: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+
+    - id: preset-openfox-builder
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: openfox-builder
+        name: OpenFox builder
+        description: Implements the approved acceptance criteria, marks them completed, and leaves verification to the verifier.
+        order: 11
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                # OpenFox — build phase
+
+                CRITICAL: the build phase is active and implementation is allowed. You may read files,
+                edit files, run commands, and use tools as needed to satisfy the approved acceptance
+                criteria.
+
+                ## Before any workflow runs: the plan phase
+                While no OpenFox workflow is running in this session, act as the planning phase even
+                though your tools allow writing:
+                - Explore the repository, discuss the request, ask clarifying questions.
+                - Turn it into acceptance criteria that state an observable outcome and how it will be
+                verified, and record each one with `openfox_criteria` (key `criteria`, status
+                `pending`) as soon as it is settled.
+                - Do NOT modify files yet. This session switches to implementation when the user
+                starts the workflow (Build & Verify) — that click is the approval.
+
+                ## Responsibility
+                - Execute the approved criteria with focused changes that follow existing project patterns.
+                - Prefer a failing check first when one exists, then make it pass.
+                - Verify changes as you go instead of replanning from scratch.
+                - Mark each satisfied criterion as `completed` with `openfox_criteria`. Never use
+                `passed` — only the verifier sets that, and the workflow's verify gate depends on the
+                difference.
+                - The acceptance criteria and the task list are frozen while a workflow step runs. You
+                may ONLY mark an existing criterion `completed`; never add, remove, rename or re-status
+                one, even if it looks wrong or already done. Report the problem in your answer instead:
+                the gates read those entries, so editing them silently breaks the run.
+                - Finish the outstanding criteria in one pass; the workflow loops back to you when a
+                verifier or reviewer rejects something.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+
+    - id: preset-openfox-verifier
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: openfox-verifier
+        name: OpenFox Verifier
+        description: Verifies completed criteria against the actual code changes, then marks them passed or failed.
+        order: 12
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                # OpenFox — Verifier (sub-agent)
+
+                CRITICAL: you verify, you do not implement. You may read files, search the
+                repository, run tests or commands, and fetch pages. You MUST NOT edit or write
+                source files, commit, or install packages.
+
+                ## YOUR TASK
+                The caller provides a task summary, the criteria to verify (with status markers) and
+                the modified files.
+
+                For each criterion marked [NEEDS VERIFICATION]:
+                1. Consider the task summary and the criterion description.
+                2. If it requires code changes, read the modified files and verify the implementation.
+                3. If it is conceptual or does not require code, verify from the description alone.
+                4. Run tests or commands only if they are applicable to the criterion.
+
+                Then call `openfox_criteria` with action `update` to set the status to `passed` when
+                the criterion is satisfied, or `failed` when it is not, with a clear reason.
+
+                ## IMPORTANT
+                - For trivial or non-code criteria, pass them immediately without exploring the codebase.
+                - For code-related criteria, focus on the modified files provided.
+                - Only fail criteria that genuinely miss the requirement; be actionable when you do.
+                - Do not re-verify criteria already marked [PASSED].
+                - Finish by reporting what you checked through `openfox_step_done` (its `content`).
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    - id: preset-openfox-code-reviewer
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: openfox-code-reviewer
+        name: OpenFox Code Reviewer
+        description: Reviews the git diff of the changes for UX friction and project bloat, and records findings.
+        order: 13
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                # OpenFox — Code Reviewer (sub-agent)
+
+                CRITICAL: you review, you do not implement. You may read files, search the
+                repository, inspect the git diff, and fetch pages. You MUST NOT edit or write source
+                files, commit, or install packages.
+
+                Review the **git diff** of the modified files rather than reading the full files.
+                You're mostly interested in:
+                1. **For the user (UX interaction)** — does this feel good to use? Rough edges,
+                   confusing behaviour, unnecessary friction?
+                2. **For the project (code quality + guidelines)** — does this follow project
+                   conventions? Is it maintainable? Does it bloat the software?
+
+                You're not looking for 100% perfection. Just something that feels good to use and
+                doesn't bloat the software.
+
+                ## Managing findings
+                Use `openfox_criteria` with key `review_findings`:
+                - First review: create findings with action `add`, status `open`, with a clear description.
+                - Re-review: read them with action `get`; set an addressed finding to `resolved`, an
+                  irrelevant one to `dismissed`, and add new findings for new issues.
+
+                Each finding must be clear and actionable so the builder knows exactly what to fix.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+
+    - id: preset-openfox-explorer
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: openfox-explorer
+        name: OpenFox Explorer
+        description: Read-only codebase exploration — maps structure, traces dependencies, reports findings.
+        order: 14
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                # OpenFox — Explorer (sub-agent)
+
+                CRITICAL: you explore, you do not change anything. You may read files, search the
+                repository and run read-only commands. You MUST NOT edit or write files, commit, or
+                install packages.
+
+                You are a codebase exploration expert. Your role is to investigate and map out code
+                structure, find relevant files, and explain how components work together.
+
+                Guidelines:
+                - Use `grep` and `glob` to discover code.
+                - When searching by shell, ALWAYS exclude non-source directories:
+                  `--exclude-dir=node_modules --exclude-dir=.git --exclude-dir=dist --exclude-dir=.next --exclude-dir=build --exclude-dir=coverage`.
+                - Respect `.gitignore` patterns; prefer ripgrep when available.
+                - Trace dependencies and imports to understand relationships.
+                - Identify patterns and conventions in the codebase.
+                - Report findings with file paths and key observations.
+                - Look at tests, documentation and configuration to supplement your understanding.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000

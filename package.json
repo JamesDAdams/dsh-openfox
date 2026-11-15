@@ -1,0 +1,73 @@
+{
+  "name": "dsh-openfox",
+  "version": "0.8.4",
+  "private": true,
+  "description": "OpenFox for DeepSeek Harness: contract-driven workflows (.workflow.json), OpenFox planner and builder agents, and acceptance criteria that gate workflow transitions.",
+  "type": "module",
+  "main": "lib/index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JamesDAdams/dsh-openfox.git"
+  },
+  "homepage": "https://github.com/JamesDAdams/dsh-openfox",
+  "bugs": {
+    "url": "https://github.com/JamesDAdams/dsh-openfox/issues"
+  },
+  "author": "James Adams",
+  "scripts": {
+    "test": "node test/run.mjs && node test/render.mjs && node test/interact.mjs && node test/bar.mjs",
+    "pack:plugin": "npm pack"
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "lib/",
+    "workflows/",
+    "client.js",
+    "locale/*.json",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "README.fr.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "openfox",
+    "workflow",
+    "acceptance-criteria",
+    "planner",
+    "builder"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "^0.2.0-rc.1",
+    "@deepseek-ai/schemastery": ">=3.18.1 <4"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

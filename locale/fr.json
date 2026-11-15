@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Workflows OpenFox",
+    "description": "Workflows pilotés par contrat lus depuis .openfox/workflows, agents planner et builder OpenFox, et critères d'acceptation qui conditionnent chaque transition."
+  }
+}

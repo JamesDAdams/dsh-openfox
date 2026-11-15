@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenFox workflows",
+    "description": "Contract-driven workflows read from .openfox/workflows, OpenFox planner and builder agents, and acceptance criteria that gate every transition."
+  }
+}

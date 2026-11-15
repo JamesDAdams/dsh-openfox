@@ -1,0 +1,11 @@
+# Build output
+*.tgz
+
+# Dependencies (only the test suites use any; the plugin ships none)
+node_modules/
+test/vendor/node_modules/
+
+# Local scratch
+.DS_Store
+Thumbs.db
+*.log
