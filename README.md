@@ -60,8 +60,8 @@ builder mode. If both paths are refused, `POST /start` answers `409` and the bar
 
 | Tier | Location | Notes |
 | --- | --- | --- |
-| project | `<workspace>/.openfox/workflows/{id}.workflow.json` | committed with the repo, highest priority |
-| user | `$DSH_HOME/openfox/workflows/` | per machine |
+| project | `<workspace>/.dsh/workflows/{id}.workflow.json` | committed with the repo, highest priority |
+| user | `$DSH_HOME/workflows/` | per machine |
 | bundled | this package's `workflows/` | `build-verify` |
 
 Merged by `metadata.id`, project > user > bundled. Run state and session metadata are kept
@@ -130,12 +130,13 @@ spawned it rather than in an empty store of its own.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `stateDir` | `$DSH_HOME/openfox/state` | where run state and criteria are stored |
-| `userWorkflowDir` | `$DSH_HOME/openfox/workflows` | the user tier |
+| `userWorkflowDir` | `$DSH_HOME/workflows` | the user tier |
 | `bundledWorkflows` | `true` | include the workflows shipped in this package |
-| `allowProjectWorkflows` | `true` | read `<workspace>/.openfox/workflows` |
+| `allowProjectWorkflows` | `true` | read `<workspace>/.dsh/workflows` |
 | `shellSteps` | `true` | run `shell` steps and shell children |
 | `shellTimeoutMs` | `60000` | default timeout for a shell step |
 | `maxOutputChars` | `10000` | truncation limit for captured output |
+| `language` | `auto` | UI language: `en`, `fr`, or `auto` (follow the browser) |
 
 ## Composer ⋯ menu
 
@@ -173,6 +174,10 @@ OpenFox's **Build & Verify** ships as the bundled `default` workflow — see *Bu
 
 Editing a workflow opens OpenFox's block editor rather than raw JSON:
 
+- **Header** — `Name`, `Id`, `Description`, `Max iter.` and `Color` edit `metadata` and
+  `settings`. The description is shown under the workflow name in the manage list, so it is
+  the line that explains what a workflow does at a glance; leaving it empty keeps the card
+  compact (no empty line is rendered).
 - **Flow canvas** — one block per step, coloured by type (agent, sub-agent, shell, user,
   parallel), a `Start` pill above the entry step and a `Done` pill below the graph. Each
   transition is drawn as a curve with its condition as the label; self-loops and back edges
@@ -180,11 +185,15 @@ Editing a workflow opens OpenFox's block editor rather than raw JSON:
 - **Blocks** — drag a block to move it; the position is saved in `layout.nodes` inside the
   workflow file, so the graph reopens where you left it. Drag from the block's bottom port
   onto another block (or `Done`) to create a transition.
-- **Properties** — select a block for its name, id, type and type-specific fields (agent id,
-  sub-agent type, shell command and timeout, parallel children), phase, sub-group, prompt
+- **Properties** — select a block for its name, id, type and type-specific fields (agent id,  sub-agent type, shell command and timeout, parallel children), phase, sub-group, prompt
   with variable chips (`{{workdir}}`, `{{criteriaList}}`, `{{modifiedFiles}}`, workflow
   parameters…), nudge prompt, and the transition list. Select a transition to edit its
-  condition, target and sub-group gate.
+  condition, target and sub-group gate. Every labelled property carries a small ⓘ tooltip
+  explaining what it does and how the engine uses it — hover or focus it to read it.
+- **Per-element description** — every element carries its own `description`: the workflow
+  itself (shown in the manage list) and each step (shown under its name on the flow block).
+  Step descriptions are documentation for humans — the engine never reads them, and leaving
+  one empty keeps both the block and the saved file compact.
 - **Parameters** — the collapsible `PARAMETERS (n)` header edits `metadata.parameters`.
 - **Save to** — global config or project, as before. `Vue JSON` switches to the raw document
   for hand-editing; `Save` keeps the modal open, `Save & Close` returns to the list.
@@ -193,6 +202,25 @@ The editor validates before writing: slug id, non-empty step list, unique step i
 transition targeting an existing step or `$done`, and a reachable entry step. The host then
 re-validates the same document with the engine's own `validateWorkflow`.
 
+## UI language
+
+The plugin ships two dictionaries, `en` and `fr`, covering every label, tooltip,
+dialog and error message of the plugin's own surfaces. By default OpenFox follows
+the DSH UI language (**Settings → General → Language**) and repaints live when you
+switch it. Set `language` in the plugin config only to pin the plugin's own copy
+independently of the shell:
+
+| Value | Effect |
+| --- | --- |
+| `auto` | follow the DSH UI language (default) |
+| `en` | English for OpenFox, whatever the shell language |
+| `fr` | French for OpenFox, whatever the shell language |
+
+The setting is read from `GET /api/dsh-openfox/config` when the plugin mounts; an
+explicit `en`/`fr` applies on the next page load, while a DSH language switch is
+picked up immediately. Workflow and command *content* (names, prompts,
+descriptions you write) is never translated — only the plugin's chrome.
+
 ## Commands
 
 A command is a **reusable prompt**, stored like workflows:
@@ -200,7 +228,7 @@ A command is a **reusable prompt**, stored like workflows:
 | Tier | Location |
 | --- | --- |
 | global | `$DSH_HOME/openfox/commands/{id}.command.json` |
-| project | `<workspace>/.openfox/commands/{id}.command.json` |
+| project | `<workspace>/.dsh/commands/{id}.command.json` |
 
 Each file carries `{ "id", "name", "description", "prompt" }`. `/openfox run <id>` injects the
 prompt into the conversation (`agent.followup`), so the model acts on it.

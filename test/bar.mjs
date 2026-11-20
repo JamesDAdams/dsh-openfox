@@ -112,6 +112,10 @@ sandbox.spec.factory((name) => {
   throw new Error(`unexpected module "${name}"`)
 })
 
+// The launch action is user-facing copy: pin French so the assertions below
+// also cover a translated label, independent of the machine's language.
+debug.i18n.setLanguage('fr')
+
 const container = win.document.getElementById('root')
 const reactRoot = createRoot(container)
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })

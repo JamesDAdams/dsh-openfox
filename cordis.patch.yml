@@ -26,6 +26,8 @@
         shellSteps: true
         shellTimeoutMs: 60000
         maxOutputChars: 10000
+        # UI language: auto (follow the DSH UI language) | en | fr.
+        language: auto
 
     - id: preset-openfox-planner
       name: '@deepseek-ai/dsh-agent-preset'

@@ -1,5 +1,5 @@
 /**
- * OpenFox composer menu — a "⋯" control beside Send.
+ * OpenFox composer menu — a vertical-dots control above Send.
  *
  * Two surfaces, both modelled on OpenFox:
  *  - a model-picker-shaped popover listing Commands and Workflows;
@@ -14,7 +14,478 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const BASE = '/api/dsh-openfox'
-    const TIER_LABEL = { bundled: 'Built-in', user: 'Custom', project: 'Project' }
+
+    // ── i18n ────────────────────────────────────────────────────────────────
+    // One dictionary per shipped language, registered with the DSH locale
+    // service at mount. `t` resolves the active language at render time, so a
+    // shell language switch repaints the plugin's own surfaces.
+    const STRINGS = {
+      en: {
+        'app.title': 'OpenFox — commands and workflows',
+        'app.workflows': 'Workflows',
+        'app.commands': 'Commands',
+        'app.manageWorkflows': 'Manage workflows…',
+        'app.manageCommands': 'Manage commands…',
+        'app.launch': 'Launch a workflow',
+        'app.leave': 'Leave the workflow',
+        'app.status': 'Workflow status',
+        'app.start': 'Start the workflow, switching the session to the OpenFox builder',
+        'app.run': 'Run',
+        'app.searchWorkflow': 'Search a workflow…',
+        'app.searchCommand': 'Search a command…',
+        'app.noResult': 'No result',
+        'app.loading': 'Loading…',
+        'app.retry': 'Retry',
+        'app.listUnavailable': 'List unavailable — check that the host plugin is active, then retry.',
+        'tier.bundled': 'Built-in',
+        'tier.custom': 'Custom',
+        'tier.global': 'Global',
+        'tier.project': 'Project',
+        'wf.none': 'No workflow.',
+        'wf.add': '+ Add',
+        'wf.edit': 'Edit',
+        'wf.clone': 'Clone',
+        'wf.delete': 'Delete',
+        'wf.deleteBuiltin': 'A built-in workflow cannot be deleted',
+        'wf.editCreatesCopy': 'Edit (creates an editable copy)',
+        'wf.flow': 'Flux',
+        'wf.addStep': '+ Add Step',
+        'wf.zoom': 'Flow zoom',
+        'wf.zoomIn': 'Zoom in',
+        'wf.zoomOut': 'Zoom out',
+        'wf.jsonView': 'JSON view',
+        'wf.blockView': 'Block view',
+        'wf.save': 'Save',
+        'wf.saving': 'Saving…',
+        'wf.saveClose': 'Save & Close',
+        'wf.saveKeep': 'Save',
+        'wf.close': 'Close',
+        'wf.cancel': 'Cancel',
+        'wf.properties': 'Properties',
+        'wf.emptyPanel': 'Click a block or a transition to edit it.',
+        'wf.dragHint': 'Drag from the bottom port of a block onto another block to create a transition.',
+        'wf.dragPort': 'Drag onto a block to create a transition',
+        'wf.savedTo': 'Saved to {scope}.',
+        'wf.intro': 'Workflows define multi-step agentic processes with conditional transitions.',
+        'wf.deleteTransition': 'Delete the transition',
+        'wf.setEntry': 'Set as entry',
+        'wf.entry': 'ENTRY',
+        'wf.start': 'Start',
+        'wf.done': 'Done',
+        'wf.doneTarget': '$done — finish',
+        'wf.transition': 'Transition',
+        'wf.stepNotFound': 'Selection not found — click another block.',
+        'wf.newStepName': 'New step',
+        'wf.field.name': 'Name',
+        'wf.field.id': 'Id',
+        'wf.field.description': 'Description',
+        'wf.field.maxIter': 'Max iter.',
+        'wf.field.color': 'Color',
+        'wf.field.type': 'Type',
+        'wf.field.agent': 'Agent',
+        'wf.field.subAgentType': 'Sub-Agent Type',
+        'wf.field.command': 'Command',
+        'wf.field.timeout': 'Timeout (ms)',
+        'wf.field.children': 'Children (JSON)',
+        'wf.field.prompt': 'Prompt',
+        'wf.field.nudge': 'Nudge prompt',
+        'wf.field.phase': 'Phase',
+        'wf.field.subGroup': 'Sub-group',
+        'wf.field.condition': 'Condition',
+        'wf.field.expectedResult': 'Expected result',
+        'wf.field.metaKey': 'Metadata key',
+        'wf.field.metaField': 'Field',
+        'wf.field.expectedValue': 'Expected value',
+        'wf.field.acceptedValues': 'Accepted values (comma separated)',
+        'wf.field.goto': 'Go to',
+        'wf.field.requiredGroup': 'Required group (optional)',
+        'wf.transitions': 'Transitions',
+        'wf.addTransition': '+ Add',
+        'wf.parameters': 'PARAMETERS',
+        'wf.addParameter': '+ Add parameter',
+        'wf.saveTo': 'Save to:',
+        'wf.paramsHint': 'List of { id, type: "shell" | "sub_agent", command | subAgentType, prompt }.',
+        'wf.nudgeHint': 'Injected when the step is resumed.',
+        'wf.userPauses': 'The engine pauses the workflow and waits for the result sent by the user.',
+        'cmd.builtin': 'Built-in',
+        'cmd.noneGlobal': 'No global command.',
+        'cmd.noneProject': 'No project command.',
+        'cmd.hint': 'A command is a reusable prompt: `/openfox run <id>` injects it into the conversation.',
+        'cmd.field.id': 'Id (slug [a-z0-9-])',
+        'cmd.field.name': 'Name',
+        'cmd.field.description': 'Description',
+        'cmd.field.scope': 'Scope',
+        'cmd.field.prompt': 'Injected prompt',
+        'cmd.scopeProject': 'Project — .dsh/commands of the workspace',
+        'cmd.scopeGlobal': 'Global — $DSH_HOME/openfox/commands',
+        'wf.scopeGlobal': 'Global — $DSH_HOME/workflows',
+        'wf.scopeProject': 'Project — .dsh/workflows',
+        'err.slug': 'The id must be a [a-z0-9-] slug.',
+        'err.emptySteps': 'The workflow must contain at least one block.',
+        'err.emptyId': 'A block has an empty id.',
+        'err.duplicateId': 'Duplicate block id: "{id}".',
+        'err.unknownTarget': 'Block "{from}" points to an unknown block: "{to}".',
+        'err.noEntry': 'The entry block does not exist.',
+        'err.invalidJson': 'Invalid JSON: {message}',
+        'err.unreadable': 'Unreadable response from the plugin (HTTP {status}) — check that the host restarted.',
+        'err.idMismatch': 'metadata.id "{id}" must match [a-z0-9-].',
+        'info.name': 'Human-readable title of the workflow — shown as the card title in the list and in the workflow bar while a run is active.',
+        'info.id': 'Stable slug [a-z0-9-] that identifies the workflow. It is also the filename ({id}.workflow.json) and the id passed to openfox_workflow_start. A higher tier (project > user > bundled) with the same id replaces the whole workflow.',
+        'info.description': 'One-line summary shown under the workflow name in the list — say what the workflow does. Optional: leave empty and the card renders without this line.',
+        'info.descriptionHint': 'Shown under the workflow name in the list; leave empty to keep the card compact.',
+        'info.maxIter': 'Safety cap on how many steps one run may take. Exceeding it blocks the run with "Max iterations reached" — protects against a loop with no terminating condition.',
+        'info.color': 'Tint for the dot beside the workflow name and for the progress bar of an active run. Defaults to the tier colour (bundled blue, project green, user purple).',
+        'info.stepName': 'Label of this block on the flow canvas and in the status line. Purely descriptive — transitions target the Id, not the name.',
+        'info.stepDescription': 'What this step accomplishes, in one line. Shown on the flow block under its name — it is the note that tells a reader why the step exists.',
+        'info.stepId': 'Unique identifier of the step inside this workflow. Every transition points to it, and $done is the reserved exit. Renaming rewrites the transitions that pointed to the old id.',
+        'info.stepType': 'What the step does: Agent runs a turn in this session, Sub-Agent delegates to a child, Shell runs a command and branches on its exit code, User pauses for a human choice, Parallel runs several children at once.',
+        'info.agent': 'Which persona this step expects (openfox-builder, openfox-planner…). Advisory: pick the matching preset in the session to honour it. The step advances only after the agent calls openfox_step_done.',
+        'info.subAgentType': 'Role of the isolated child to spawn (verifier, code_reviewer, explorer…). The step returns a delegation instruction: spawn it with the subagent tool, then report back through openfox_step_done.',
+        'info.command': 'Shell command run in the workspace. Its stdout/stderr/exitCode are exposed as {{stepOutput.stdout}} and {{stepOutput.exitCode}}; the step branches on the exit code via its transitions. Runs with Host privileges.',
+        'info.timeout': 'How long the command may run before it is killed. A timeout counts as a failure, which your transitions can catch.',
+        'info.children': 'Steps executed at once — only shell and sub_agent children. All run, nothing is cancelled, then results aggregate: all success → success, none → failure, otherwise partial. A parallel step costs one iteration regardless of child count.',
+        'info.prompt': 'Instructions for this step. Use the variable chips below to interpolate values such as {{criteriaList}}, {{workdir}} or a launch parameter. End it by telling the agent to call openfox_step_done.',
+        'info.nudge': 'Extra instructions injected when the step is resumed instead of started fresh — {{reason}} carries why it is being nudged.',
+        'info.phase': 'Where this step sits in the lifecycle — build, verification, waiting, blocked or done. It drives how the run is reported, not how it executes.',
+        'info.subGroup': 'Optional tag grouping steps so the group can be run alone with openfox_workflow_start(sub_group). Steps without a tag always run.',
+        'info.condition': 'Guard that decides whether this edge is taken. Transitions are evaluated in order and the first match wins, so keep an "always" fallback last — otherwise the run blocks with "No matching transition".',
+        'info.expectedResult': 'Exact string the previous step must return to take this edge (case-sensitive). On a user step, each result becomes a button the human clicks.',
+        'info.metaKey': 'Which metadata list to inspect — usually "criteria" for acceptance criteria. Note that an empty list satisfies the condition (vacuous truth).',
+        'info.metaField': 'Field read on each entry of the list — "status" for criteria.',
+        'info.expectedValue': 'Every entry must equal this exact value. Typical gate past verification: all criteria must be "passed".',
+        'info.acceptedValues': 'Every entry must be one of these values. Typical gate into verification: every criterion is "completed" or "passed".',
+        'info.goto': 'Target step when the condition matches, or $done to finish the run successfully.',
+        'info.requiredGroup': 'Restricts this edge to a sub-group run: it is only a candidate while that group is running or has already been entered. Left empty, the edge applies to every run.',
+        'info.paramId': 'Parameter id: this is the key used in openfox_workflow_start(params) and the {{id}} variable in prompts.',
+        'info.paramLabel': 'Short human label shown when the value is requested.',
+        'info.paramDescription': 'Explains to the user what value to supply for this parameter.',
+        'info.paramRequired': 'When checked, the run will not start until this parameter is supplied.',
+        'info.cmdId': 'Slug that names the command. `/openfox run <id>` injects its prompt into the conversation, so keep it short and typeable.',
+        'info.cmdName': 'Display name shown as the card title in the Commands list.',
+        'info.cmdDescription': 'One-line summary of what the command does, shown under its name in the list.',
+        'info.cmdScope': 'Where the command is stored. Project commands live with the repo and apply to that workspace; global commands follow you across every session.',
+        'info.cmdPrompt': 'The reusable prompt inserted into the conversation when the command runs. This is the body that does the work.',
+        'help.show': 'Explain this field',
+        'help.hide': 'Hide the explanation',
+        // Built-in commands (labels and prompts, resolved at render time).
+        'cmd.list.label': 'List the workflows',
+        'cmd.list.prompt': 'List the OpenFox workflows available in this workspace, then ask which one to start.',
+        'cmd.status.prompt': 'Report the current OpenFox workflow run: step, phase, iterations and criteria progress.',
+        'cmd.start.prompt': 'Start the OpenFox workflow I name, and carry out its first step.',
+        'cmd.template.name': 'My command',
+        'cmd.template.description': 'What it does',
+        // A new workflow is authored copy: its defaults follow the UI language.
+        'wf.template.name': 'My workflow',
+        'wf.template.description': 'What this workflow does.',
+        'wf.template.stepName': 'Implement',
+        'wf.template.prompt': 'Implement the task, mark each criterion `completed` with `openfox_criteria`, then call `openfox_step_done`.',
+        'wf.unnamed': 'Workflow',
+        'wf.copySuffix': '{name} (copy)',
+        'wf.transitionGone': 'This transition no longer exists.',
+        'wf.required': 'required',
+        'wf.placeholder.description': 'Implement, verify, summarize.',
+        'wf.placeholder.stepDescription': 'Implement the feature and mark the criteria completed.',
+        'wf.placeholder.label': 'label',
+        'type.agent': 'Agent',
+        'type.sub_agent': 'Sub-Agent',
+        'type.shell': 'Shell',
+        'type.user': 'User',
+        'type.parallel': 'Parallel',
+        'type.done': 'Done',
+        'cond.always': 'always',
+        'cond.result': 'result',
+        'cond.stepResult': 'step result =',
+        'cond.allMatch': 'every entry matches',
+        'cond.allIn': 'every entry in […]',
+        'app.new': '+ New',
+        'app.runNamed': '▶ Run {name}',
+        'app.runHint': 'Run {name}',
+        'confirm.deleteStep': 'Delete block "{name}"?',
+        'confirm.deleteWorkflow': 'Delete "{name}" ({tier})?',
+        'confirm.deleteCommand': 'Delete command "{name}" ({tier})?',
+      },
+      fr: {
+        'app.title': 'OpenFox — commandes et workflows',
+        'app.workflows': 'Workflows',
+        'app.commands': 'Commandes',
+        'app.manageWorkflows': 'Gérer les workflows…',
+        'app.manageCommands': 'Gérer les commandes…',
+        'app.launch': 'Lancer un workflow',
+        'app.leave': 'Quitter le workflow',
+        'app.status': 'État du workflow',
+        'app.start': 'Démarrer le workflow, en passant la session en OpenFox builder',
+        'app.run': 'Exécuter',
+        'app.searchWorkflow': 'Rechercher un workflow…',
+        'app.searchCommand': 'Rechercher une commande…',
+        'app.noResult': 'Aucun résultat',
+        'app.loading': 'Chargement…',
+        'app.retry': 'Réessayer',
+        'app.listUnavailable': 'Liste indisponible — vérifiez que le plugin hôte est actif, puis réessayez.',
+        'tier.bundled': 'Intégré',
+        'tier.custom': 'Personnalisé',
+        'tier.global': 'Global',
+        'tier.project': 'Projet',
+        'wf.none': 'Aucun workflow.',
+        'wf.add': '+ Ajouter',
+        'wf.edit': 'Modifier',
+        'wf.clone': 'Cloner',
+        'wf.delete': 'Supprimer',
+        'wf.deleteBuiltin': 'Un workflow intégré ne se supprime pas',
+        'wf.editCreatesCopy': 'Modifier (crée une copie éditable)',
+        'wf.flow': 'Flux',
+        'wf.addStep': '+ Ajouter un bloc',
+        'wf.zoom': 'Zoom du flux',
+        'wf.zoomIn': 'Zoomer',
+        'wf.zoomOut': 'Dézoomer',
+        'wf.jsonView': 'Vue JSON',
+        'wf.blockView': 'Vue blocs',
+        'wf.save': 'Enregistrer',
+        'wf.saving': 'Enregistrement…',
+        'wf.saveClose': 'Enregistrer et fermer',
+        'wf.saveKeep': 'Enregistrer',
+        'wf.close': 'Fermer',
+        'wf.cancel': 'Annuler',
+        'wf.properties': 'Propriétés',
+        'wf.emptyPanel': 'Cliquez sur un bloc ou une transition pour l’éditer.',
+        'wf.dragHint': 'Glissez depuis le port du bas d’un bloc vers un autre bloc pour créer une transition.',
+        'wf.dragPort': 'Glisser jusqu’à un bloc pour créer une transition',
+        'wf.savedTo': 'Enregistré dans {scope}.',
+        'wf.intro': 'Les workflows définissent des processus agentiques multi-étapes avec des transitions conditionnelles.',
+        'wf.deleteTransition': 'Supprimer la transition',
+        'wf.setEntry': 'Définir comme entrée',
+        'wf.entry': 'ENTRÉE',
+        'wf.start': 'Début',
+        'wf.done': 'Fin',
+        'wf.doneTarget': '$done — terminer',
+        'wf.transition': 'Transition',
+        'wf.stepNotFound': 'Sélection introuvable — cliquez sur un autre bloc.',
+        'wf.newStepName': 'Nouveau bloc',
+        'wf.field.name': 'Nom',
+        'wf.field.id': 'Id',
+        'wf.field.description': 'Description',
+        'wf.field.maxIter': 'Itér. max',
+        'wf.field.color': 'Couleur',
+        'wf.field.type': 'Type',
+        'wf.field.agent': 'Agent',
+        'wf.field.subAgentType': 'Type de sous-agent',
+        'wf.field.command': 'Commande',
+        'wf.field.timeout': 'Délai (ms)',
+        'wf.field.children': 'Enfants (JSON)',
+        'wf.field.prompt': 'Prompt',
+        'wf.field.nudge': 'Prompt de relance',
+        'wf.field.phase': 'Phase',
+        'wf.field.subGroup': 'Sous-groupe',
+        'wf.field.condition': 'Condition',
+        'wf.field.expectedResult': 'Résultat attendu',
+        'wf.field.metaKey': 'Clé de métadonnée',
+        'wf.field.metaField': 'Champ',
+        'wf.field.expectedValue': 'Valeur attendue',
+        'wf.field.acceptedValues': 'Valeurs acceptées (séparées par des virgules)',
+        'wf.field.goto': 'Aller à',
+        'wf.field.requiredGroup': 'Groupe requis (optionnel)',
+        'wf.transitions': 'Transitions',
+        'wf.addTransition': '+ Ajouter',
+        'wf.parameters': 'PARAMÈTRES',
+        'wf.addParameter': '+ Ajouter un paramètre',
+        'wf.saveTo': 'Enregistrer vers :',
+        'wf.paramsHint': 'Liste de { id, type: "shell" | "sub_agent", command | subAgentType, prompt }.',
+        'wf.nudgeHint': 'Injecté quand l’étape est relancée.',
+        'wf.userPauses': 'Le moteur met le workflow en pause et attend le résultat envoyé par l’utilisateur.',
+        'cmd.builtin': 'Intégrées',
+        'cmd.noneGlobal': 'Aucune commande globale.',
+        'cmd.noneProject': 'Aucune commande de projet.',
+        'cmd.hint': 'Une commande est un prompt réutilisable : `/openfox run <id>` l’injecte dans la conversation.',
+        'cmd.field.id': 'Identifiant (slug [a-z0-9-])',
+        'cmd.field.name': 'Nom',
+        'cmd.field.description': 'Description',
+        'cmd.field.scope': 'Portée',
+        'cmd.field.prompt': 'Prompt injecté',
+        'cmd.scopeProject': 'Projet — .dsh/commands du workspace',
+        'cmd.scopeGlobal': 'Global — $DSH_HOME/openfox/commands',
+        'wf.scopeGlobal': 'Global — $DSH_HOME/workflows',
+        'wf.scopeProject': 'Projet — .dsh/workflows',
+        'err.slug': 'L’identifiant doit être un slug [a-z0-9-].',
+        'err.emptySteps': 'Le workflow doit contenir au moins un bloc.',
+        'err.emptyId': 'Un bloc a un id vide.',
+        'err.duplicateId': 'Id de bloc en double : « {id} ».',
+        'err.unknownTarget': 'Le bloc « {from} » pointe vers un bloc inconnu : « {to} ».',
+        'err.noEntry': 'Le bloc d’entrée n’existe pas.',
+        'err.invalidJson': 'JSON invalide : {message}',
+        'err.unreadable': 'Réponse illisible du plugin (HTTP {status}) — vérifiez que l’hôte a bien redémarré.',
+        'err.idMismatch': 'metadata.id « {id} » doit correspondre à [a-z0-9-].',
+        'info.name': 'Titre lisible du workflow — affiché comme titre de la carte dans la liste et dans la barre pendant une exécution.',
+        'info.id': 'Slug stable [a-z0-9-] qui identifie le workflow. C’est aussi le nom de fichier ({id}.workflow.json) et l’id passé à openfox_workflow_start. Un niveau supérieur (projet > utilisateur > intégré) avec le même id remplace tout le workflow.',
+        'info.description': 'Résumé en une ligne affiché sous le nom du workflow dans la liste — dites ce que fait le workflow. Optionnel : laissé vide, la carte s’affiche sans cette ligne.',
+        'info.descriptionHint': 'Affiché sous le nom dans la liste ; laisser vide garde la carte compacte.',
+        'info.maxIter': 'Plafond de sécurité du nombre d’étapes d’une exécution. Le dépasser bloque le run avec « Max iterations reached » — protège d’une boucle sans condition de sortie.',
+        'info.color': 'Teinte de la pastille à côté du nom et de la barre de progression d’un run actif. Par défaut la couleur du niveau (intégré bleu, projet vert, utilisateur violet).',
+        'info.stepName': 'Libellé de ce bloc sur le canevas et dans la ligne d’état. Purement descriptif — les transitions ciblent l’Id, pas le nom.',
+        'info.stepDescription': 'Ce que cette étape accomplit, en une ligne. Affiché sur le bloc sous son nom — c’est la note qui explique pourquoi l’étape existe.',
+        'info.stepId': 'Identifiant unique de l’étape dans ce workflow. Toutes les transitions le ciblent, et $done est la sortie réservée. Le renommer réécrit les transitions qui pointaient vers l’ancien id.',
+        'info.stepType': 'Ce que fait l’étape : Agent joue un tour dans cette session, Sous-agent délègue à un enfant, Shell exécute une commande et branche sur son code de sortie, Utilisateur met en pause pour un choix humain, Parallèle lance plusieurs enfants à la fois.',
+        'info.agent': 'Persona attendu par cette étape (openfox-builder, openfox-planner…). Indicatif : choisissez le preset correspondant dans la session. L’étape n’avance qu’après l’appel à openfox_step_done.',
+        'info.subAgentType': 'Rôle de l’enfant isolé à lancer (verifier, code_reviewer, explorer…). L’étape renvoie une instruction de délégation : lancez-la avec l’outil subagent, puis rendez compte via openfox_step_done.',
+        'info.command': 'Commande shell exécutée dans le workspace. Sa sortie et son code sont exposés via {{stepOutput.stdout}} et {{stepOutput.exitCode}} ; l’étape branche sur le code de sortie. S’exécute avec les privilèges de l’hôte.',
+        'info.timeout': 'Durée maximale avant que la commande soit tuée. Un délai dépassé compte comme un échec, que vos transitions peuvent intercepter.',
+        'info.children': 'Étapes exécutées en parallèle — uniquement des enfants shell et sub_agent. Toutes s’exécutent, rien n’est annulé, puis les résultats s’agrègent : tout succès → succès, aucun → échec, sinon partiel. Une étape parallèle coûte une itération quel que soit le nombre d’enfants.',
+        'info.prompt': 'Instructions pour cette étape. Utilisez les puces de variables ci-dessous pour interpoler {{criteriaList}}, {{workdir}} ou un paramètre. Terminez en demandant à l’agent d’appeler openfox_step_done.',
+        'info.nudge': 'Instructions supplémentaires injectées quand l’étape est relancée plutôt que démarrée à neuf — {{reason}} porte la raison.',
+        'info.phase': 'Position de l’étape dans le cycle de vie — build, verification, waiting, blocked ou done. Cela pilote le compte rendu du run, pas son exécution.',
+        'info.subGroup': 'Étiquette facultative regroupant des étapes pour lancer le groupe seul avec openfox_workflow_start(sub_group). Les étapes sans étiquette s’exécutent toujours.',
+        'info.condition': 'Garde qui décide si cette transition est prise. Les transitions sont évaluées dans l’ordre et la première correspondance gagne : gardez un repli « always » en dernier, sinon le run bloque avec « No matching transition ».',
+        'info.expectedResult': 'Chaîne exacte que l’étape précédente doit renvoyer pour prendre cette transition (sensible à la casse). Sur une étape user, chaque résultat devient un bouton cliquable.',
+        'info.metaKey': 'Liste de métadonnées à inspecter — généralement « criteria » pour les critères d’acceptation. Notez qu’une liste vide satisfait la condition (vérité par vacuité).',
+        'info.metaField': 'Champ lu sur chaque entrée de la liste — « status » pour les critères.',
+        'info.expectedValue': 'Chaque entrée doit être égale à cette valeur exacte. Garde typique après vérification : tous les critères doivent être « passed ».',
+        'info.acceptedValues': 'Chaque entrée doit valoir l’une de ces valeurs. Garde typique vers la vérification : chaque critère est « completed » ou « passed ».',
+        'info.goto': 'Étape cible quand la condition correspond, ou $done pour terminer le run avec succès.',
+        'info.requiredGroup': 'Restreint cette transition à un run de sous-groupe : elle n’est candidate que pendant ce groupe ou après son entrée. Laissé vide, la transition s’applique à tous les runs.',
+        'info.paramId': 'Id du paramètre : c’est la clé utilisée dans openfox_workflow_start(params) et la variable {{id}} dans les prompts.',
+        'info.paramLabel': 'Libellé court affiché lorsque la valeur est demandée.',
+        'info.paramDescription': 'Explique à l’utilisateur quelle valeur fournir pour ce paramètre.',
+        'info.paramRequired': 'Coché, le run ne démarre pas tant que ce paramètre n’est pas fourni.',
+        'info.cmdId': 'Slug qui nomme la commande. `/openfox run <id>` injecte son prompt dans la conversation : gardez-le court et facile à taper.',
+        'info.cmdName': 'Nom affiché comme titre de la carte dans la liste des commandes.',
+        'info.cmdDescription': 'Résumé en une ligne de ce que fait la commande, affiché sous son nom dans la liste.',
+        'info.cmdScope': 'Où la commande est stockée. Les commandes de projet vivent avec le dépôt et s’appliquent à ce workspace ; les commandes globales vous suivent dans toutes les sessions.',
+        'info.cmdPrompt': 'Le prompt réutilisable inséré dans la conversation quand la commande s’exécute. C’est le corps qui fait le travail.',
+        'help.show': 'Expliquer ce champ',
+        'help.hide': 'Masquer l’explication',
+        // Commandes intégrées (libellés et prompts, résolus au rendu).
+        'cmd.list.label': 'Lister les workflows',
+        'cmd.list.prompt': 'Liste les workflows OpenFox disponibles dans ce workspace, puis demande lequel démarrer.',
+        'cmd.status.prompt': 'Indique l’état du workflow OpenFox en cours : étape, phase, itérations et progression des critères.',
+        'cmd.start.prompt': 'Démarre le workflow OpenFox que je nomme et exécute sa première étape.',
+        'cmd.template.name': 'Ma commande',
+        'cmd.template.description': 'Ce qu’elle fait',
+        // Un nouveau workflow est un contenu modèle : ses valeurs par défaut
+        // suivent la langue de l’interface.
+        'wf.template.name': 'Mon workflow',
+        'wf.template.description': 'Ce que fait ce workflow.',
+        'wf.template.stepName': 'Implémenter',
+        'wf.template.prompt': 'Implémente la tâche, marque chaque critère `completed` avec `openfox_criteria`, puis appelle `openfox_step_done`.',
+        'wf.unnamed': 'Workflow',
+        'wf.copySuffix': '{name} (copie)',
+        'wf.transitionGone': 'Cette transition n’existe plus.',
+        'wf.required': 'requis',
+        'wf.placeholder.description': 'Implémenter, vérifier, résumer.',
+        'wf.placeholder.stepDescription': 'Implémente la fonctionnalité et marque les critères comme terminés.',
+        'wf.placeholder.label': 'libellé',
+        'type.agent': 'Agent',
+        'type.sub_agent': 'Sous-agent',
+        'type.shell': 'Shell',
+        'type.user': 'Utilisateur',
+        'type.parallel': 'Parallèle',
+        'type.done': 'Terminé',
+        'cond.always': 'toujours',
+        'cond.result': 'résultat',
+        'cond.stepResult': 'résultat =',
+        'cond.allMatch': 'chaque entrée correspond',
+        'cond.allIn': 'chaque entrée dans […]',
+        'app.new': '+ Nouveau',
+        'app.runNamed': '▶ Lancer {name}',
+        'app.runHint': 'Lancer {name}',
+        'confirm.deleteStep': 'Supprimer le bloc « {name} » ?',
+        'confirm.deleteWorkflow': 'Supprimer « {name} » ({tier}) ?',
+        'confirm.deleteCommand': 'Supprimer la commande « {name} » ({tier}) ?',
+      },
+    }
+
+    /**
+     * DSH locale namespace carrying every OpenFox string. Registering the
+     * dictionaries lets a language pack override them; the lookup below keeps
+     * working without the locale service (tests, non-web compositions).
+     */
+    const NS = 'openfox'
+
+    /** Locale service, set by `apply()` once the host provides it. */
+    let localeFace
+    /** Explicit `en`/`fr` override from the plugin config; '' follows DSH. */
+    let languageOverride = ''
+    const languageListeners = new Set()
+
+    function normalizeLanguage(value) {
+      const code = String(value ?? '').trim().toLowerCase().slice(0, 2)
+      return code === 'fr' ? 'fr' : code === 'en' ? 'en' : ''
+    }
+
+    /** The browser's own preference, used only when no locale service exists. */
+    function browserLanguage() {
+      if (typeof navigator !== 'undefined') {
+        const preferred = normalizeLanguage(navigator.language ?? (navigator.languages ?? [])[0])
+        if (preferred !== '') return preferred
+      }
+      return 'en'
+    }
+
+    /**
+     * Active language: an explicit plugin override wins, otherwise OpenFox
+     * follows the DSH UI language (Settings → General → Language), exactly like
+     * the rest of the shell. Only English and French ship dictionaries.
+     */
+    function activeLanguage() {
+      if (languageOverride !== '') return languageOverride
+      const dsh = normalizeLanguage(localeFace?.getSnapshot?.().active)
+      return dsh === '' ? browserLanguage() : dsh
+    }
+
+    function notifyLanguage() {
+      for (const listener of [...languageListeners]) listener(activeLanguage())
+    }
+
+    /** Pin the plugin's own copy; '' or 'auto' follows the DSH UI language. */
+    function setLanguage(value) {
+      const next = normalizeLanguage(value)
+      if (next === languageOverride) return
+      languageOverride = next
+      notifyLanguage()
+    }
+
+    /** `t('key')` with `{name}` interpolation; unknown keys fall back to English. */
+    function t(key, vars) {
+      const table = STRINGS[activeLanguage()] ?? STRINGS.en
+      const template = table[key] ?? STRINGS.en[key] ?? key
+      if (vars === undefined) return template
+      return template.replace(/\{(\w+)\}/g, (match, name) => (vars[name] === undefined ? match : String(vars[name])))
+    }
+
+    /** Subscribe a component to the active language, so a change repaints it. */
+    function useLanguage() {
+      const [, repaint] = React.useState(0)
+      React.useEffect(() => {
+        const listener = () => repaint((value) => value + 1)
+        languageListeners.add(listener)
+        const unsubscribe = localeFace?.subscribe?.(listener)
+        return () => {
+          languageListeners.delete(listener)
+          if (typeof unsubscribe === 'function') unsubscribe()
+        }
+      }, [])
+      return activeLanguage()
+    }
+
+    /**
+     * Read the plugin config once per page: `en`/`fr` pin OpenFox's own copy,
+     * `auto` keeps following the DSH UI language. The request only refines the
+     * locale-resolved default; rendering never waits for it.
+     */
+    let languageLoaded = false
+    function loadLanguage() {
+      if (languageLoaded) return
+      languageLoaded = true
+      fetch(`${BASE}/config`, { headers: { accept: 'application/json' } })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((payload) => {
+          setLanguage(normalizeLanguage(payload?.language))
+        })
+        .catch(() => {
+          // Host unreachable: keep following the DSH UI language.
+          setLanguage('')
+        })
+    }
+    // Resolved per render so a language change repaints the section headers.
+    const tierLabel = (tier) =>
+      tier === 'bundled' ? t('tier.bundled') : tier === 'project' ? t('tier.project') : t('tier.custom')
     const SECTIONS = ['bundled', 'user', 'project']
     const SESSION_EVENT = 'openfox:session'
 
@@ -42,26 +513,33 @@ window.__ModuleLoader__.load({
     }
 
 
+    /**
+     * Built-in OpenFox commands. Labels and prompts are dictionary keys, not
+     * resolved strings: the list is built once at materialization time, while
+     * the active language can still change afterwards.
+     */
     const COMMANDS = [
       {
         id: 'list',
-        label: 'Lister les workflows',
+        labelKey: 'cmd.list.label',
         detail: '/openfox list',
-        prompt: 'List the OpenFox workflows available in this workspace, then ask which one to start.',
+        promptKey: 'cmd.list.prompt',
       },
       {
         id: 'status',
-        label: 'État du workflow',
+        labelKey: 'app.status',
         detail: '/openfox status',
-        prompt: 'Report the current OpenFox workflow run: step, phase, iterations and criteria progress.',
+        promptKey: 'cmd.status.prompt',
       },
       {
         id: 'start',
-        label: 'Lancer un workflow',
+        labelKey: 'app.launch',
         detail: '/openfox start <id>',
-        prompt: 'Start the OpenFox workflow I name, and carry out its first step.',
+        promptKey: 'cmd.start.prompt',
       },
     ]
+    const commandLabel = (entry) => t(entry.labelKey)
+    const commandPrompt = (entry) => t(entry.promptKey)
 
     const TEMPLATE = {
       metadata: {
@@ -88,15 +566,27 @@ window.__ModuleLoader__.load({
     }
 
     const CSS = `
+/* The trigger floats just above the composer's Send button: a vertical
+   ellipsis in the card's right margin, where the row has no other control.
+   Absolute positioning resolves against the composer card, which is the
+   nearest positioned ancestor in both the hero and the bar composer. */
 .ofx-trigger {
-  height: 28px; min-width: 28px; padding: 0 6px; border-radius: 8px;
+  position: absolute; right: 14px; bottom: 48px; z-index: 2;
+  width: 22px; height: 26px; min-width: 0; padding: 0; border-radius: 7px;
   border: 1px solid transparent; background: transparent; cursor: pointer;
-  color: var(--dsw-alias-label-secondary); font-size: 17px; line-height: 1;
+  color: var(--dsw-alias-label-secondary);
   display: inline-flex; align-items: center; justify-content: center;
 }
 .ofx-trigger:hover, .ofx-trigger[aria-expanded="true"] {
   background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary);
 }
+/* A host that does not position the composer card would send the floating
+   button to the page corner: the effect below flags that case. */
+.ofx-trigger[data-ofx-anchored="false"] {
+  position: static; right: auto; bottom: auto; margin-left: 4px;
+}
+.ofx-trigger-dots { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.ofx-trigger-dot { display: block; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
 .ofx-anchor, .ofx-modal-host { position: fixed; z-index: 2147483000; }
 .ofx-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 2147482999; }
 .ofx-menu {
@@ -128,6 +618,7 @@ window.__ModuleLoader__.load({
   padding: 8px 10px; font: inherit; color: inherit;
 }
 .ofx-row:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.ofx-row-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; align-self: flex-start; margin-top: 6px; }
 .ofx-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .ofx-row-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ofx-row-sub { font-size: 11px; color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -205,9 +696,40 @@ window.__ModuleLoader__.load({
 .ofx-icon[disabled] { opacity: .5; cursor: default; }
 .ofx-editor { padding: 12px 20px 16px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
 .ofx-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--dsw-alias-label-secondary); }
+.ofx-field-label { display: inline-flex; align-items: center; gap: 4px; }
+/* CSS-only fallback for the hover reveal: even if React's mouse events never
+   fire (an injected bundle can end up outside the host's event tree), the
+   explanation still opens on hover. It expands in flow, so nothing clips it. */
+.ofx-field-label:hover .ofx-info { opacity: 1; color: var(--dsw-alias-label-primary); }
+.ofx-field-label.is-open .ofx-info { opacity: 1; color: var(--dsw-alias-label-primary); }
+.ofx-info {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; line-height: 1; cursor: help; opacity: .7;
+  color: var(--dsw-alias-label-secondary);
+}
+.ofx-info:hover, .ofx-info:focus-visible { opacity: 1; color: var(--dsw-alias-label-primary); outline: none; }
+/* The explanation, rendered inline under the control when the ⓘ is toggled.
+   In flow rather than floating, so no scrolling panel can clip it and no
+   stacking context can hide it behind the next field. */
+.ofx-info-bubble {
+  position: fixed; transform: translate(-50%, -100%);
+  z-index: 2147483647; width: max-content; max-width: 300px;
+  margin-top: -8px; padding: 7px 9px;
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary);
+  font-size: 11px; line-height: 1.45; font-weight: 400; text-align: left;
+  white-space: normal;
+  box-shadow: 0 8px 24px rgba(0,0,0,.32);
+}
 .ofx-field input, .ofx-field select {
   border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12px;
+}
+.ofx-field textarea {
+  border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12px;
+  resize: vertical; min-height: 34px;
 }
 .ofx-textarea {
   min-height: 300px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -317,6 +839,14 @@ window.__ModuleLoader__.load({
 }
 .ofx-canvas.is-dragging { cursor: grabbing; }
 .ofx-stage { position: relative; margin: 0 auto; }
+.ofx-zoom { display: flex; align-items: center; gap: 2px; }
+.ofx-zoom-btn { min-width: 18px; padding: 2px 4px; font-size: 12px; line-height: 1; }
+.ofx-zoom-btn:disabled { opacity: .4; cursor: default; background: transparent; }
+.ofx-zoom-level {
+  min-width: 34px; text-align: center; font-size: 10px; letter-spacing: .06em;
+  color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums;
+}
+.ofx-zoom-frame { position: relative; margin: 0 auto; }
 .ofx-edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 .ofx-edge-hit { pointer-events: stroke; cursor: pointer; }
 .ofx-edge-label {
@@ -334,6 +864,12 @@ window.__ModuleLoader__.load({
 }
 .ofx-node.is-selected { box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary); }
 .ofx-node-name { font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Per-step description: two clamped lines under the block name. */
+.ofx-node-desc {
+  margin-top: 2px; font-size: 10px; line-height: 1.35; opacity: .8;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .ofx-node-meta { display: flex; align-items: center; gap: 5px; font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .ofx-node-sub { opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ofx-node-entry { margin-left: auto; font-size: 9px; letter-spacing: .08em; border: 1px solid currentColor; border-radius: 4px; padding: 0 3px; }
@@ -425,7 +961,7 @@ window.__ModuleLoader__.load({
         payload = text === '' ? {} : JSON.parse(text)
       } catch {
         // An empty body means the host route crashed, not that the answer is "no".
-        throw new Error(`Réponse illisible du plugin (HTTP ${response.status}) — vérifie que l'hôte a bien redémarré.`)
+        throw new Error(t('err.unreadable', { status: response.status }))
       }
       if (!response.ok || payload?.ok === false) throw new Error(payload?.message ?? `HTTP ${response.status}`)
       return payload
@@ -478,6 +1014,7 @@ window.__ModuleLoader__.load({
      * plus one button per `step_result` choice while a `user` step waits for an answer.
      */
     function WorkflowBar(props) {
+      useLanguage()
       const injected = props === undefined || props === null ? undefined : props.sessionId
       if (typeof injected === 'string' && injected !== '') rememberSession(injected)
       const [state, setState] = React.useState(null)
@@ -575,7 +1112,7 @@ window.__ModuleLoader__.load({
         h(
           'span',
           { className: 'ofx-dock-label' },
-          running ? String(run?.workflow?.name ?? run?.workflow?.id ?? 'Workflow') : String(launcher?.name ?? 'Workflow'),
+          running ? String(run?.workflow?.name ?? run?.workflow?.id ?? t('wf.unnamed')) : String(launcher?.name ?? t('wf.unnamed')),
         ),
         running && run?.step !== null && run?.step !== undefined
           ? h('span', { className: 'ofx-dock-step' }, `· ${String(run.step.name ?? run.step.id ?? '')}`)
@@ -608,7 +1145,7 @@ window.__ModuleLoader__.load({
               {
                 type: 'button',
                 className: 'ofx-dock-close',
-                title: 'Quitter le workflow',
+                title: t('app.leave'),
                 disabled: busy !== '',
                 onClick: () => void act('abort', '/abort', {}),
               },
@@ -621,10 +1158,10 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'ofx-dock-action is-primary',
                   disabled: busy !== '',
-                  title: 'Démarrer le workflow, en passant la session en OpenFox builder',
+                  title: t('app.start'),
                   onClick: () => void act('start', '/start', { id: launcher.id }),
                 },
-                `▶ Lancer ${String(launcher.name ?? launcher.id)}`,
+                t('app.runNamed', { name: String(launcher.name ?? launcher.id) }),
               )
             : null,
       )
@@ -634,10 +1171,16 @@ window.__ModuleLoader__.load({
     const SLUG = /^[a-z0-9][a-z0-9-]*$/
     const NODE_W = 214
     const NODE_H = 62
+    // A described block is taller: two clamped lines under the name.
+    const DESC_EXTRA = 26
     const COL_GAP = 62
     const ROW_GAP = 74
     const PILL_W = 92
     const PILL_H = 34
+    /** Flow zoom bounds and step: a view setting, never part of the definition. */
+    const ZOOM_MIN = 0.5
+    const ZOOM_MAX = 1.6
+    const ZOOM_STEP = 0.1
     const STEP_TYPES = ['agent', 'sub_agent', 'shell', 'user', 'parallel']
     const TYPE_COLOR = {
       agent: '#3b82f6',
@@ -647,19 +1190,19 @@ window.__ModuleLoader__.load({
       parallel: '#ec5fa8',
       done: '#7d8590',
     }
-    const TYPE_LABEL = {
-      agent: 'Agent',
-      sub_agent: 'Sub-Agent',
-      shell: 'Shell',
-      user: 'User',
-      parallel: 'Parallel',
-      done: 'Done',
+    const TYPE_LABEL_KEYS = {
+      agent: 'type.agent',
+      sub_agent: 'type.sub_agent',
+      shell: 'type.shell',
+      user: 'type.user',
+      parallel: 'type.parallel',
+      done: 'type.done',
     }
     const CONDITION_TYPES = [
-      ['always', 'always'],
-      ['step_result', 'step result ='],
-      ['metadata_all_match', 'every entry matches'],
-      ['metadata_all_in', 'every entry in […]'],
+      ['always', 'cond.always'],
+      ['step_result', 'cond.stepResult'],
+      ['metadata_all_match', 'cond.allMatch'],
+      ['metadata_all_in', 'cond.allIn'],
     ]
     const VAR_CHIPS = [
       '{{workdir}}',
@@ -678,7 +1221,10 @@ window.__ModuleLoader__.load({
     const SUB_AGENT_CHOICES = ['verifier', 'code_reviewer', 'researcher', 'explorer']
 
     const typeColor = (type) => TYPE_COLOR[type] ?? TYPE_COLOR.agent
-    const typeLabel = (type) => TYPE_LABEL[type] ?? String(type ?? '')
+    const typeLabel = (type) => {
+      const key = TYPE_LABEL_KEYS[type]
+      return key === undefined ? String(type ?? '') : t(key)
+    }
 
     /** Hex → rgba(), so node fills can be a tint of the step colour. */
     function hexTint(color, alpha) {
@@ -691,10 +1237,10 @@ window.__ModuleLoader__.load({
     function conditionLabel(when, transition) {
       const gate =
         typeof transition?.subGroup === 'string' && transition.subGroup !== '' ? ` · ${transition.subGroup}` : ''
-      if (when === null || typeof when !== 'object') return `always${gate}`
+      if (when === null || typeof when !== 'object') return `${t('cond.always')}${gate}`
       switch (when.type) {
         case 'step_result':
-          return `result = ${JSON.stringify(String(when.result ?? ''))}${gate}`
+          return `${t('cond.result')} = ${JSON.stringify(String(when.result ?? ''))}${gate}`
         case 'metadata_all_match':
           return `${String(when.key ?? '?')}.${String(when.field ?? '?')} = ${JSON.stringify(String(when.value ?? ''))}${gate}`
         case 'metadata_all_in': {
@@ -702,7 +1248,7 @@ window.__ModuleLoader__.load({
           return `${String(when.key ?? '?')}.${String(when.field ?? '?')} ∈ {${values.join(', ')}}${gate}`
         }
         default:
-          return `always${gate}`
+          return `${t('cond.always')}${gate}`
       }
     }
 
@@ -740,6 +1286,11 @@ window.__ModuleLoader__.load({
         source.entryStep = source.steps[0]?.id ?? ''
       }
       return source
+    }
+
+    /** Height of one block: the description, when present, needs two more lines. */
+    function nodeHeight(step) {
+      return NODE_H + (String(step?.description ?? '').trim() === '' ? 0 : DESC_EXTRA)
     }
 
     /**
@@ -791,9 +1342,16 @@ window.__ModuleLoader__.load({
       const levels = [...columns.keys()].sort((left, right) => left - right)
       const rowGap = levels.length <= 3 ? 78 : levels.length === 4 ? 56 : levels.length === 5 ? 46 : 38
 
+      // Blocks with a description are taller, so rows advance by the tallest
+      // block they contain instead of a fixed step.
+      const heights = {}
+      for (const step of steps) heights[String(step.id)] = nodeHeight(step)
+
+      let cursorY = 96
       for (const level of levels) {
         const row = columns.get(level)
         const rowWidth = row.length * NODE_W + (row.length - 1) * COL_GAP
+        const rowHeight = Math.max(...row.map((id) => heights[id] ?? NODE_H))
         row.forEach((id, index) => {
           const saved = stored[id]
           if (saved !== null && typeof saved === 'object' && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
@@ -802,16 +1360,17 @@ window.__ModuleLoader__.load({
           }
           positions[id] = {
             x: Math.round(40 + (fullWidth - rowWidth) / 2 + index * (NODE_W + COL_GAP)),
-            y: 96 + level * (NODE_H + rowGap),
+            y: Math.round(cursorY),
           }
         })
+        cursorY += rowHeight + rowGap
       }
 
       let maxX = 40
       let maxY = 96
-      for (const position of Object.values(positions)) {
+      for (const [id, position] of Object.entries(positions)) {
         maxX = Math.max(maxX, position.x + NODE_W)
-        maxY = Math.max(maxY, position.y + NODE_H)
+        maxY = Math.max(maxY, position.y + (heights[id] ?? NODE_H))
       }
       const width = Math.max(560, maxX + 70)
       const done = { x: Math.round(width / 2 - PILL_W / 2), y: Math.round(maxY + 92) }
@@ -822,6 +1381,7 @@ window.__ModuleLoader__.load({
       }
       return {
         positions,
+        heights,
         depth: Object.fromEntries(depth),
         size: { width, height: Math.max(340, done.y + PILL_H + 50) },
         start,
@@ -844,18 +1404,19 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function edgeGeometry(from, box, self) {
-      const start = { x: from.x + NODE_W / 2, y: from.y + NODE_H }
+    function edgeGeometry(from, box, self, fromHeight) {
+      const sourceHeight = Number.isFinite(fromHeight) ? fromHeight : NODE_H
+      const start = { x: from.x + NODE_W / 2, y: from.y + sourceHeight }
       const end = { x: box.x + box.w / 2, y: box.y }
 
       if (self) {
-        const side = { x: from.x + NODE_W, y: from.y + NODE_H / 2 }
+        const side = { x: from.x + NODE_W, y: from.y + sourceHeight / 2 }
         const control1 = { x: side.x + 62, y: side.y - 26 }
-        const control2 = { x: side.x + 62, y: from.y + NODE_H + 34 }
+        const control2 = { x: side.x + 62, y: from.y + sourceHeight + 34 }
         return {
           d: `M ${side.x} ${side.y} C ${control1.x} ${control1.y}, ${control2.x} ${control2.y}, ${start.x} ${start.y}`,
           at: cubicAt(side, control1, control2, start),
-          label: { x: side.x + 46, y: from.y + NODE_H + 2 },
+          label: { x: side.x + 46, y: from.y + sourceHeight + 2 },
           back: false,
         }
       }
@@ -889,16 +1450,16 @@ window.__ModuleLoader__.load({
       const document = JSON.parse(JSON.stringify(input))
       document.metadata = document.metadata !== null && typeof document.metadata === 'object' ? document.metadata : {}
       const id = String(document.metadata.id ?? '').trim()
-      if (!SLUG.test(id)) throw new Error("L'identifiant doit être un slug [a-z0-9-].")
+      if (!SLUG.test(id)) throw new Error(t('err.slug'))
       document.metadata.id = id
       document.steps = Array.isArray(document.steps) ? document.steps : []
-      if (document.steps.length === 0) throw new Error('Le workflow doit contenir au moins un bloc.')
+      if (document.steps.length === 0) throw new Error(t('err.emptySteps'))
 
       const ids = new Set()
       for (const step of document.steps) {
         const stepId = typeof step.id === 'string' ? step.id.trim() : ''
-        if (stepId === '') throw new Error('Un bloc a un id vide.')
-        if (ids.has(stepId)) throw new Error(`Id de bloc en double : « ${stepId} ».`)
+        if (stepId === '') throw new Error(t('err.emptyId'))
+        if (ids.has(stepId)) throw new Error(t('err.duplicateId', { id: stepId }))
         step.id = stepId
         ids.add(stepId)
       }
@@ -908,12 +1469,12 @@ window.__ModuleLoader__.load({
         for (const transition of step.transitions) {
           const target = String(transition?.goto ?? '')
           if (target !== '$done' && !ids.has(target)) {
-            throw new Error(`Le bloc « ${step.id} » pointe vers un bloc inconnu : « ${target} ».`)
+            throw new Error(t('err.unknownTarget', { from: step.id, to: target }))
           }
         }
       }
       document.entryStep = String(document.entryStep ?? '')
-      if (!ids.has(document.entryStep)) throw new Error("Le bloc d'entrée n'existe pas.")
+      if (!ids.has(document.entryStep)) throw new Error(t('err.noEntry'))
       document.settings = document.settings !== null && typeof document.settings === 'object' ? document.settings : {}
       if (!(Number(document.settings.maxIterations) > 0)) document.settings.maxIterations = 40
       if (document.startCondition === null || typeof document.startCondition !== 'object') {
@@ -922,13 +1483,20 @@ window.__ModuleLoader__.load({
       const nodes = document.layout?.nodes !== null && typeof document.layout?.nodes === 'object' ? document.layout.nodes : {}
       for (const key of Object.keys(nodes)) if (!ids.has(key)) delete nodes[key]
       document.layout = { nodes }
+      // Per-step description: kept only when non-empty, so a block the author
+      // never annotated does not gain a blank "" key in the saved file.
+      for (const step of document.steps) {
+        const text = String(step.description ?? '').trim()
+        if (text === '') delete step.description
+        else step.description = text
+      }
       return document
     }
 
     function newStep(id) {
       return {
         id,
-        name: 'New step',
+        name: t('wf.newStepName'),
         type: 'agent',
         phase: 'build',
         agentId: 'openfox-builder',
@@ -947,11 +1515,110 @@ window.__ModuleLoader__.load({
     }
 
     // ── shared form atoms ────────────────────────────────────────────────────
-    function Field({ label, className, hint, children }) {
+    // ── tooltip ──────────────────────────────────────────────────────────────
+    /**
+     * A single floating bubble serves every ⓘ in the editor.
+     *
+     * It is rendered once by `TipLayer` at the plugin root, which portals it to
+     * <body>. It must NOT live next to the field: the editor sits inside
+     * `.ofx-modal-host`, whose `transform` makes that element the containing
+     * block for fixed descendants, so a nested bubble is trapped by the transform
+     * and clipped by the scrolling panels around it.
+     */
+    const tipStore = { current: null, listeners: new Set() }
+
+    function publishTip(next) {
+      tipStore.current = next
+      for (const listener of [...tipStore.listeners]) listener(next)
+    }
+
+    function useTip() {
+      const [tip, setLocal] = React.useState(tipStore.current)
+      React.useEffect(() => {
+        const listener = (next) => setLocal(next)
+        tipStore.listeners.add(listener)
+        setLocal(tipStore.current)
+        return () => {
+          tipStore.listeners.delete(listener)
+        }
+      }, [])
+      return tip
+    }
+
+    /** The bubble itself: a body-level sibling, so nothing can clip or cover it. */
+    function TipLayer() {
+      useLanguage()
+      const tip = useTip()
+      React.useEffect(
+        () => () => {
+          // A tooltip left open while its field unmounts would stay on screen.
+          publishTip(null)
+        },
+        [],
+      )
+      if (tip === null) return null
+      return h(
+        'span',
+        {
+          className: 'ofx-info-bubble',
+          role: 'tooltip',
+          style: { left: `${tip.left}px`, top: `${tip.top}px` },
+        },
+        tip.text,
+      )
+    }
+
+    /**
+     * `info` is the "what does this property do" sentence, floated above the ⓘ
+     * while it is hovered (or focused from the keyboard).
+     */
+    function InfoTip({ text, open }) {
+      if (text === undefined || text === '') return null
+      const show = (event) => {
+        const box = event.currentTarget.getBoundingClientRect()
+        publishTip({ text, left: box.left + box.width / 2, top: box.top })
+      }
+      const hide = () => publishTip(null)
+      return h(
+        'span',
+        {
+          className: `ofx-info${open ? ' is-open' : ''}`,
+          role: 'img',
+          'aria-label': text,
+          tabIndex: 0,
+          onMouseOver: show,
+          onMouseOut: hide,
+          onFocus: show,
+          onBlur: hide,
+        },
+        'ⓘ',
+      )
+    }
+
+    /**
+     * `info` is the "what does this property do" sentence: the ⓘ glyph in this
+     * label row is what carries it, and hovering that glyph floats the sentence
+     * in a bubble (see `InfoTip`).
+     */
+    function Field({ label, className, hint, info, children }) {
+      return h(FieldWithTip, { label, className, hint, info, children, open: undefined })
+    }
+
+    /** Same field, but able to render the explanation open — used by the tests. */
+    function FieldWithTip({ label, className, hint, info, children, open: forcedOpen }) {
+      const hasInfo = info !== undefined && info !== ''
+      // The reveal itself is pure CSS (hovering the label row, or focusing the ⓘ);
+      // `forcedOpen` only exists so the tests can render the text without a mouse.
+      const open = forcedOpen === true
       return h(
         'label',
         { className: `ofx-field${className === undefined ? '' : ` ${className}`}` },
-        h('span', null, label),
+        h(
+          'span',
+          { className: `ofx-field-label${open ? ' is-open' : ''}` },
+          h('span', null, label),
+          hasInfo ? h(InfoTip, { text: info, open }) : null,
+        ),
         children,
         hint === undefined ? null : h('span', { className: 'ofx-hint-line' }, hint),
       )
@@ -989,20 +1656,26 @@ window.__ModuleLoader__.load({
         null,
         h(
           Field,
-          { label: 'Condition' },
+          {
+            label: t('wf.field.condition'),
+            info: t('info.condition'),
+          },
           h(
             'select',
             {
               value: when.type ?? 'always',
               onChange: (event) => onChange((target) => { target.when = conditionDefaults(event.target.value, target.when) }),
             },
-            CONDITION_TYPES.map(([value, label]) => h('option', { key: value, value }, label)),
+            CONDITION_TYPES.map(([value, labelKey]) => h('option', { key: value, value }, t(labelKey))),
           ),
         ),
         when.type === 'step_result'
           ? h(
               Field,
-              { label: 'Résultat attendu' },
+              {
+                label: t('wf.field.expectedResult'),
+                info: t('info.expectedResult'),
+              },
               h('input', {
                 value: when.result ?? '',
                 placeholder: 'success',
@@ -1013,7 +1686,10 @@ window.__ModuleLoader__.load({
         isMetadata
           ? h(
               Field,
-              { label: 'Clé de métadonnée' },
+              {
+                label: t('wf.field.metaKey'),
+                info: t('info.metaKey'),
+              },
               h('input', {
                 value: when.key ?? '',
                 placeholder: 'criteria',
@@ -1024,7 +1700,7 @@ window.__ModuleLoader__.load({
         isMetadata
           ? h(
               Field,
-              { label: 'Champ' },
+              { label: t('wf.field.metaField'), info: t('info.metaField') },
               h('input', {
                 value: when.field ?? '',
                 placeholder: 'status',
@@ -1035,7 +1711,10 @@ window.__ModuleLoader__.load({
         when.type === 'metadata_all_match'
           ? h(
               Field,
-              { label: 'Valeur attendue' },
+              {
+                label: t('wf.field.expectedValue'),
+                info: t('info.expectedValue'),
+              },
               h('input', {
                 value: when.value ?? '',
                 placeholder: 'passed',
@@ -1046,7 +1725,10 @@ window.__ModuleLoader__.load({
         when.type === 'metadata_all_in'
           ? h(
               Field,
-              { label: 'Valeurs acceptées (séparées par des virgules)' },
+              {
+                label: t('wf.field.acceptedValues'),
+                info: t('info.acceptedValues'),
+              },
               h('input', {
                 value: Array.isArray(when.values) ? when.values.join(', ') : '',
                 placeholder: 'completed, passed',
@@ -1062,19 +1744,25 @@ window.__ModuleLoader__.load({
           : null,
         h(
           Field,
-          { label: 'Aller à' },
+          {
+            label: t('wf.field.goto'),
+            info: t('info.goto'),
+          },
           h(
             'select',
             {
               value: transition.goto ?? '$done',
               onChange: (event) => onChange((target) => { target.goto = event.target.value }),
             },
-            ids.map((id) => h('option', { key: id, value: id }, id === '$done' ? '$done — terminer' : id)),
+            ids.map((id) => h('option', { key: id, value: id }, id === '$done' ? t('wf.doneTarget') : id)),
           ),
         ),
         h(
           Field,
-          { label: 'Groupe requis (optionnel)' },
+          {
+            label: t('wf.field.requiredGroup'),
+            info: t('info.requiredGroup'),
+          },
           h('input', {
             value: transition.subGroup ?? '',
             placeholder: 'build',
@@ -1099,7 +1787,7 @@ window.__ModuleLoader__.load({
             h('span', { className: 'ofx-trans-arrow' }, '→'),
             h('span', { className: 'ofx-trans-goto' }, transition.goto ?? '?'),
           ),
-          h('button', { type: 'button', className: 'ofx-mini is-danger', title: 'Supprimer', onClick: onRemove }, '×'),
+          h('button', { type: 'button', className: 'ofx-mini is-danger', title: t('wf.delete'), onClick: onRemove }, '×'),
         ),
         open
           ? h('div', { className: 'ofx-trans-body' }, h(TransitionFields, { transition, ids, onChange }))
@@ -1108,19 +1796,25 @@ window.__ModuleLoader__.load({
     }
 
     // ── flow canvas ─────────────────────────────────────────────────────────
-    function FlowCanvas({ def, selection, onSelect, onMove, onConnect }) {
+    function FlowCanvas({ def, selection, onSelect, onMove, onConnect, zoom }) {
+      useLanguage()
       const layout = React.useMemo(() => layoutWorkflow(def), [def])
+      const scale = typeof zoom === 'number' && zoom > 0 ? zoom : 1
       const canvasRef = React.useRef(null)
+      const stageRef = React.useRef(null)
       const linkRef = React.useRef(null)
       const [drag, setDrag] = React.useState(null)
       const [link, setLink] = React.useState(null)
 
+      // Pointer to stage coordinates. The stage is measured directly instead of
+      // the scrolling canvas: its own box already carries the scroll offset, the
+      // centring margin and the zoom scaling, so one division undoes the zoom.
       const toStage = React.useCallback((clientX, clientY) => {
-        const node = canvasRef.current
+        const node = stageRef.current ?? canvasRef.current
         if (node === null) return { x: 0, y: 0 }
         const rect = node.getBoundingClientRect()
-        return { x: clientX - rect.left + node.scrollLeft, y: clientY - rect.top + node.scrollTop }
-      }, [])
+        return { x: (clientX - rect.left) / scale, y: (clientY - rect.top) / scale }
+      }, [scale])
 
       React.useEffect(() => {
         if (drag === null) return undefined
@@ -1150,7 +1844,7 @@ window.__ModuleLoader__.load({
               point.x >= position.x &&
               point.x <= position.x + NODE_W &&
               point.y >= position.y &&
-              point.y <= position.y + NODE_H
+              point.y <= position.y + (layout.heights?.[id] ?? NODE_H)
             ) {
               return id
             }
@@ -1193,10 +1887,10 @@ window.__ModuleLoader__.load({
           const target = String(transition?.goto ?? '')
           let box = null
           if (target === '$done') box = { x: layout.done.x, y: layout.done.y, w: PILL_W, h: PILL_H }
-          else if (layout.positions[target] !== undefined) box = { ...layout.positions[target], w: NODE_W, h: NODE_H }
+          else if (layout.positions[target] !== undefined) box = { ...layout.positions[target], w: NODE_W, h: layout.heights?.[target] ?? NODE_H }
           if (box === null) return
           const self = target === String(step.id)
-          const geometry = edgeGeometry(from, box, self)
+          const geometry = edgeGeometry(from, box, self, layout.heights?.[String(step.id)])
           edges.push({
             key: `${step.id}:${index}`,
             stepId: String(step.id),
@@ -1220,11 +1914,11 @@ window.__ModuleLoader__.load({
       // Labels must not sit on a block or on each other: verify the midpoint,
       // then step the label away until it is clear.
       const boxes = [
-        ...Object.values(layout.positions).map((position) => ({
+        ...Object.entries(layout.positions).map(([id, position]) => ({
           x: position.x - 4,
           y: position.y - 4,
           w: NODE_W + 8,
-          h: NODE_H + 8,
+          h: (layout.heights?.[id] ?? NODE_H) + 8,
         })),
         { x: layout.done.x, y: layout.done.y, w: PILL_W, h: PILL_H },
       ]
@@ -1240,7 +1934,7 @@ window.__ModuleLoader__.load({
           return !boxes.some((box) => overlaps(candidate, box)) && !placed.some((box) => overlaps(candidate, box))
         }
         // Walk along the curve first so a label always stays attached to its edge.
-        const lowest = edge.from.y + NODE_H + 10
+        const lowest = edge.from.y + (layout.heights?.[edge.stepId] ?? NODE_H) + 10
         const stops = []
         if (edge.self) {
           stops.push(edge.geometry.label)
@@ -1281,7 +1975,26 @@ window.__ModuleLoader__.load({
         },
         h(
           'div',
-          { className: 'ofx-stage', style: { width: `${layout.size.width}px`, height: `${layout.size.height}px` } },
+          {
+            className: 'ofx-zoom-frame',
+            style: {
+              width: `${Math.round(layout.size.width * scale)}px`,
+              height: `${Math.round(layout.size.height * scale)}px`,
+            },
+          },
+          h(
+          'div',
+          {
+            ref: stageRef,
+            className: 'ofx-stage',
+            style: {
+              width: `${layout.size.width}px`,
+              height: `${layout.size.height}px`,
+              margin: '0',
+              transform: `scale(${scale})`,
+              transformOrigin: '0 0',
+            },
+          },
           h(
             'svg',
             { className: 'ofx-edges', width: layout.size.width, height: layout.size.height },
@@ -1347,7 +2060,7 @@ window.__ModuleLoader__.load({
                   const from = layout.positions[link.from]
                   if (from === undefined) return null
                   return h('path', {
-                    d: `M ${from.x + NODE_W / 2} ${from.y + NODE_H} L ${link.point.x} ${link.point.y}`,
+                    d: `M ${from.x + NODE_W / 2} ${from.y + (layout.heights?.[link.from] ?? NODE_H)} L ${link.point.x} ${link.point.y}`,
                     style: { stroke: 'var(--dsw-alias-brand-primary)' },
                     strokeWidth: 1.8,
                     strokeDasharray: '5 4',
@@ -1361,7 +2074,7 @@ window.__ModuleLoader__.load({
               className: 'ofx-pill',
               style: { left: `${layout.start.x}px`, top: `${layout.start.y}px`, width: `${PILL_W}px`, height: `${PILL_H}px` },
             },
-            'Start',
+            t('wf.start'),
           ),
           (def.steps ?? []).map((step) => {
             const position = layout.positions[String(step.id)]
@@ -1377,7 +2090,7 @@ window.__ModuleLoader__.load({
                   left: `${position.x}px`,
                   top: `${position.y}px`,
                   width: `${NODE_W}px`,
-                  height: `${NODE_H}px`,
+                  height: `${layout.heights?.[String(step.id)] ?? NODE_H}px`,
                   borderColor: color,
                   background: hexTint(color, 0.16),
                 },
@@ -1388,6 +2101,11 @@ window.__ModuleLoader__.load({
                 },
               },
               h('div', { className: 'ofx-node-name' }, step.name || step.id),
+              // A step description is optional: rendered only when present so a
+              // block without one keeps its compact height on the canvas.
+              String(step.description ?? '').trim() === ''
+                ? null
+                : h('div', { className: 'ofx-node-desc', title: step.description }, step.description),
               h(
                 'div',
                 { className: 'ofx-node-meta', style: { color } },
@@ -1395,12 +2113,12 @@ window.__ModuleLoader__.load({
                 typeof step.subGroup === 'string' && step.subGroup !== ''
                   ? h('span', { className: 'ofx-node-sub' }, `· ${step.subGroup}`)
                   : null,
-                def.entryStep === step.id ? h('span', { className: 'ofx-node-entry' }, 'ENTRY') : null,
+                def.entryStep === step.id ? h('span', { className: 'ofx-node-entry' }, t('wf.entry')) : null,
               ),
               h('span', { className: 'ofx-port is-in', style: { background: color } }),
               h('span', {
                 className: 'ofx-port is-out',
-                title: 'Glisser jusqu’à un bloc pour créer une transition',
+                title: t('wf.dragPort'),
                 style: { background: color },
                 onMouseDown: (event) => {
                   event.stopPropagation()
@@ -1420,7 +2138,7 @@ window.__ModuleLoader__.load({
               className: 'ofx-pill',
               style: { left: `${layout.done.x}px`, top: `${layout.done.y}px`, width: `${PILL_W}px`, height: `${PILL_H}px` },
             },
-            'Done',
+            t('wf.done'),
           ),
           edges.map((edge) =>
             h(
@@ -1433,12 +2151,14 @@ window.__ModuleLoader__.load({
               edge.label.text,
             ),
           ),
+          ),
         ),
       )
     }
 
     // ── properties panel ────────────────────────────────────────────────────
     function StepProperties({ def, step, ids, setStep, setEntry, renameStep, removeStep, addTransition, removeTransition, setTransition }) {
+      useLanguage()
       const promptRef = React.useRef(null)
       const color = typeColor(step.type)
       const parameters = Array.isArray(def?.metadata?.parameters) ? def.metadata.parameters : []
@@ -1475,21 +2195,41 @@ window.__ModuleLoader__.load({
                   className: 'ofx-tag',
                   style: { color: 'var(--dsw-alias-bg-base)', background: 'var(--dsw-alias-brand-primary)' },
                 },
-                'ENTRY',
+                t('wf.entry'),
               )
-            : h('button', { type: 'button', className: 'ofx-mini', onClick: () => setEntry(step.id) }, 'Set as entry'),
+            : h('button', { type: 'button', className: 'ofx-mini', onClick: () => setEntry(step.id) }, t('wf.setEntry')),
           h('span', { className: 'ofx-spacer' }),
-          h('button', { type: 'button', className: 'ofx-mini is-danger', onClick: () => removeStep(step.id) }, 'Delete'),
+          h('button', { type: 'button', className: 'ofx-mini is-danger', onClick: () => removeStep(step.id) }, t('wf.delete')),
         ),
         h(
           Field,
-          { label: 'Name' },
+          { label: t('wf.field.name'), info: t('info.stepName') },
           h('input', { value: step.name ?? '', onChange: (event) => setStep((target) => { target.name = event.target.value }) }),
         ),
-        h(Field, { label: 'Id' }, h(IdField, { value: step.id, onCommit: (next) => renameStep(step.id, next) })),
         h(
           Field,
-          { label: 'Type' },
+          {
+            label: t('wf.field.description'),
+            info: t('info.stepDescription'),
+          },
+          h('textarea', {
+            rows: 2,
+            value: step.description ?? '',
+            placeholder: t('wf.placeholder.stepDescription'),
+            onChange: (event) => setStep((target) => { target.description = event.target.value }),
+          }),
+        ),
+        h(
+          Field,
+          { label: t('wf.field.id'), info: t('info.stepId') },
+          h(IdField, { value: step.id, onCommit: (next) => renameStep(step.id, next) }),
+        ),
+        h(
+          Field,
+          {
+            label: t('wf.field.type'),
+            info: t('info.stepType'),
+          },
           h(
             'select',
             {
@@ -1502,7 +2242,7 @@ window.__ModuleLoader__.load({
         step.type === 'agent'
           ? h(
               Field,
-              { label: 'Agent' },
+              { label: t('wf.field.agent'), info: t('info.agent') },
               h(
                 React.Fragment,
                 null,
@@ -1519,7 +2259,7 @@ window.__ModuleLoader__.load({
         step.type === 'sub_agent'
           ? h(
               Field,
-              { label: 'Sub-Agent Type' },
+              { label: t('wf.field.subAgentType'), info: t('info.subAgentType') },
               h(
                 React.Fragment,
                 null,
@@ -1536,7 +2276,7 @@ window.__ModuleLoader__.load({
         step.type === 'shell'
           ? h(
               Field,
-              { label: 'Command' },
+              { label: t('wf.field.command'), info: t('info.command') },
               h('input', {
                 value: step.command ?? '',
                 spellCheck: false,
@@ -1548,7 +2288,7 @@ window.__ModuleLoader__.load({
         step.type === 'shell'
           ? h(
               Field,
-              { label: 'Timeout (ms)' },
+              { label: t('wf.field.timeout'), info: t('info.timeout') },
               h('input', {
                 type: 'number',
                 value: step.timeout ?? 300000,
@@ -1559,7 +2299,11 @@ window.__ModuleLoader__.load({
         step.type === 'parallel'
           ? h(
               Field,
-              { label: 'Children (JSON)', hint: 'Liste de { id, type: "shell" | "sub_agent", command | subAgentType, prompt }.' },
+              {
+                label: t('wf.field.children'),
+                info: t('info.children'),
+                hint: t('wf.paramsHint'),
+              },
               h('textarea', {
                 className: 'ofx-textarea is-small',
                 spellCheck: false,
@@ -1578,7 +2322,7 @@ window.__ModuleLoader__.load({
         step.type === 'agent' || step.type === 'sub_agent'
           ? h(
               Field,
-              { label: 'Prompt' },
+              { label: t('wf.field.prompt'), info: t('info.prompt') },
               h(
                 React.Fragment,
                 null,
@@ -1601,7 +2345,11 @@ window.__ModuleLoader__.load({
         step.type === 'agent'
           ? h(
               Field,
-              { label: 'Nudge prompt', hint: 'Injecté quand l’étape est relancée.' },
+              {
+                label: t('wf.field.nudge'),
+                info: t('info.nudge'),
+                hint: t('wf.nudgeHint'),
+              },
               h('textarea', {
                 className: 'ofx-textarea is-small',
                 spellCheck: false,
@@ -1611,11 +2359,14 @@ window.__ModuleLoader__.load({
             )
           : null,
         step.type === 'user'
-          ? h('div', { className: 'ofx-hint-line' }, 'Le moteur met le workflow en pause et attend le résultat envoyé par l’utilisateur.')
+          ? h('div', { className: 'ofx-hint-line' }, t('wf.userPauses'))
           : null,
         h(
           Field,
-          { label: 'Phase' },
+          {
+            label: t('wf.field.phase'),
+            info: t('info.phase'),
+          },
           h('input', {
             value: step.phase ?? '',
             placeholder: 'build',
@@ -1624,7 +2375,10 @@ window.__ModuleLoader__.load({
         ),
         h(
           Field,
-          { label: 'Sub-group' },
+          {
+            label: t('wf.field.subGroup'),
+            info: t('info.subGroup'),
+          },
           h('input', {
             value: step.subGroup ?? '',
             placeholder: 'build',
@@ -1634,8 +2388,8 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'ofx-props-section' },
-          h('span', null, `Transitions (${(step.transitions ?? []).length})`),
-          h('button', { type: 'button', className: 'ofx-mini', onClick: () => addTransition(step.id) }, '+ Add'),
+          h('span', null, `${t('wf.transitions')} (${(step.transitions ?? []).length})`),
+          h('button', { type: 'button', className: 'ofx-mini', onClick: () => addTransition(step.id) }, t('wf.addTransition')),
         ),
         (step.transitions ?? []).map((transition, index) =>
           h(TransitionRow, {
@@ -1650,10 +2404,11 @@ window.__ModuleLoader__.load({
     }
 
     function EdgeProperties({ def, selection, ids, setTransition, removeTransition }) {
+      useLanguage()
       const step = (def.steps ?? []).find((item) => item.id === selection.id)
       const transition = step?.transitions?.[selection.index]
       if (transition === undefined) {
-        return h('div', { className: 'ofx-props-empty' }, 'Cette transition n’existe plus.')
+        return h('div', { className: 'ofx-props-empty' }, t('wf.transitionGone'))
       }
       return h(
         'div',
@@ -1661,7 +2416,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'ofx-props-title' },
-          h('span', { className: 'ofx-tag', style: { color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-bg-base)' } }, 'Transition'),
+          h('span', { className: 'ofx-tag', style: { color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-bg-base)' } }, t('wf.transition')),
           h('span', { className: 'ofx-mini' }, `${step.id} → ${transition.goto ?? '?'}`),
         ),
         h(TransitionFields, {
@@ -1672,12 +2427,13 @@ window.__ModuleLoader__.load({
         h(
           'button',
           { type: 'button', className: 'ofx-secondary', onClick: () => removeTransition(step.id, selection.index) },
-          'Supprimer la transition',
+          t('wf.deleteTransition'),
         ),
       )
     }
 
     function PropertiesPanel({ def, selection, actions }) {
+      useLanguage()
       const ids = [...(def.steps ?? []).map((step) => String(step.id)), '$done']
       const step =
         selection !== null && selection.kind === 'step'
@@ -1689,9 +2445,9 @@ window.__ModuleLoader__.load({
           ? h(
               'div',
               { className: 'ofx-props-empty' },
-              'Clique un bloc ou une transition pour l’éditer.',
+              t('wf.emptyPanel'),
               h('br'),
-              'Glisse depuis le port du bas d’un bloc vers un autre bloc pour créer une transition.',
+              t('wf.dragHint'),
             )
           : selection.kind === 'step' && step !== undefined
             ? h(StepProperties, {
@@ -1714,7 +2470,7 @@ window.__ModuleLoader__.load({
                   setTransition: actions.setTransition,
                   removeTransition: actions.removeTransition,
                 })
-              : h('div', { className: 'ofx-props-empty' }, 'Sélection introuvable — clique un autre bloc.')
+              : h('div', { className: 'ofx-props-empty' }, t('wf.stepNotFound'))
 
       return h(
         'div',
@@ -1722,7 +2478,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'ofx-props-head' },
-          h('span', null, 'Properties'),
+          h('span', null, t('wf.properties')),
           selection !== null && selection.kind === 'step' && step !== undefined
             ? h('span', { className: 'ofx-props-hint' }, `${step.id} · ${typeLabel(step.type)}`)
             : null,
@@ -1733,10 +2489,13 @@ window.__ModuleLoader__.load({
 
     // ── workflow editor ─────────────────────────────────────────────────────
     function WorkflowEditor({ sessionId, initial, onDone, onCancel }) {
+      useLanguage()
       const [def, setDef] = React.useState(() => normalizeDefinition(initial.definition))
       const [scope, setScope] = React.useState(initial.scope ?? 'global')
       const [selection, setSelection] = React.useState(null)
       const [mode, setMode] = React.useState('visual')
+      // Flow zoom: a pure view setting, never saved with the definition.
+      const [zoom, setZoom] = React.useState(1)
       const [jsonText, setJsonText] = React.useState('')
       const [paramsOpen, setParamsOpen] = React.useState(false)
       const [error, setError] = React.useState('')
@@ -1855,7 +2614,7 @@ window.__ModuleLoader__.load({
 
       const removeStep = (id) => {
         const step = (def.steps ?? []).find((item) => item.id === id)
-        if (!window.confirm(`Supprimer le bloc « ${step?.name ?? id} » ?`)) return
+        if (!window.confirm(t('confirm.deleteStep', { name: step?.name ?? id }))) return
         mutate((next) => {
           next.steps = (next.steps ?? []).filter((item) => item.id !== id)
           for (const item of next.steps) {
@@ -1900,7 +2659,7 @@ window.__ModuleLoader__.load({
             onDone()
             return
           }
-          setNotice(`Enregistré dans ${scope === 'project' ? 'le projet' : 'la config globale'}.`)
+          setNotice(t('wf.savedTo', { scope: scope === 'project' ? t('tier.project') : t('tier.global') }))
         } catch (saveError) {
           setError(saveError instanceof Error ? saveError.message : String(saveError))
         } finally {
@@ -1920,7 +2679,7 @@ window.__ModuleLoader__.load({
           setMode('visual')
           setError('')
         } catch (parseError) {
-          setError(`JSON invalide : ${parseError instanceof Error ? parseError.message : String(parseError)}`)
+          setError(t('err.invalidJson', { message: parseError instanceof Error ? parseError.message : String(parseError) }))
         }
       }
 
@@ -1948,7 +2707,10 @@ window.__ModuleLoader__.load({
             { className: 'ofx-wf-grid' },
             h(
               Field,
-              { label: 'Name' },
+              {
+                label: t('wf.field.name'),
+                info: t('info.name'),
+              },
               h('input', {
                 value: metadata.name ?? '',
                 onChange: (event) => mutate((next) => { next.metadata.name = event.target.value }),
@@ -1956,7 +2718,11 @@ window.__ModuleLoader__.load({
             ),
             h(
               Field,
-              { label: 'Id', className: 'is-size' },
+              {
+                label: t('wf.field.id'),
+                className: 'is-size',
+                info: t('info.id'),
+              },
               h('input', {
                 value: metadata.id ?? '',
                 spellCheck: false,
@@ -1965,15 +2731,26 @@ window.__ModuleLoader__.load({
             ),
             h(
               Field,
-              { label: 'Description', className: 'is-grow' },
-              h('input', {
+              {
+                label: t('wf.field.description'),
+                className: 'is-grow',
+                info: t('info.description'),
+                hint: t('info.descriptionHint'),
+              },
+              h('textarea', {
+                rows: 2,
                 value: metadata.description ?? '',
+                placeholder: t('wf.placeholder.description'),
                 onChange: (event) => mutate((next) => { next.metadata.description = event.target.value }),
               }),
             ),
             h(
               Field,
-              { label: 'Max iter.', className: 'is-size' },
+              {
+                label: t('wf.field.maxIter'),
+                className: 'is-size',
+                info: t('info.maxIter'),
+              },
               h('input', {
                 type: 'number',
                 value: def.settings?.maxIterations ?? 40,
@@ -1985,7 +2762,11 @@ window.__ModuleLoader__.load({
             ),
             h(
               Field,
-              { label: 'Color', className: 'is-color' },
+              {
+                label: t('wf.field.color'),
+                className: 'is-color',
+                info: t('info.color'),
+              },
               h('input', {
                 type: 'color',
                 value: /^#[0-9a-f]{6}$/i.test(String(metadata.color ?? '')) ? metadata.color : '#3b82f6',
@@ -1999,7 +2780,7 @@ window.__ModuleLoader__.load({
             h(
               'button',
               { type: 'button', className: 'ofx-collapse', onClick: () => setParamsOpen((value) => !value) },
-              `${paramsOpen ? '▾' : '▸'} PARAMETERS (${parameters.length})`,
+              `${paramsOpen ? '▾' : '▸'} ${t('wf.parameters')} (${parameters.length})`,
             ),
             paramsOpen
               ? h(
@@ -2013,47 +2794,50 @@ window.__ModuleLoader__.load({
                         value: parameter.id ?? '',
                         placeholder: 'id',
                         spellCheck: false,
+                        title: t('info.paramId'),
                         onChange: (event) => mutate((next) => { next.metadata.parameters[index].id = event.target.value.trim() }),
                       }),
                       h('input', {
                         value: parameter.label ?? '',
-                        placeholder: 'label',
+                        placeholder: t('wf.placeholder.label'),
+                        title: t('info.paramLabel'),
                         onChange: (event) => mutate((next) => { next.metadata.parameters[index].label = event.target.value }),
                       }),
                       h('input', {
                         value: parameter.description ?? '',
                         placeholder: 'description',
+                        title: t('info.paramDescription'),
                         onChange: (event) => mutate((next) => { next.metadata.parameters[index].description = event.target.value }),
                       }),
                       h(
                         'label',
-                        { className: 'ofx-param-required' },
+                        { className: 'ofx-param-required', title: t('info.paramRequired') },
                         h('input', {
                           type: 'checkbox',
                           checked: parameter.required === true,
                           onChange: (event) => mutate((next) => { next.metadata.parameters[index].required = event.target.checked }),
                         }),
-                        'required',
+                        t('wf.required'),
                       ),
-                      h('button', { type: 'button', className: 'ofx-mini is-danger', title: 'Supprimer', onClick: () => removeParameter(index) }, '×'),
+                      h('button', { type: 'button', className: 'ofx-mini is-danger', title: t('wf.delete'), onClick: () => removeParameter(index) }, '×'),
                     ),
                   ),
-                  h('button', { type: 'button', className: 'ofx-mini', onClick: addParameter }, '+ Add parameter'),
+                  h('button', { type: 'button', className: 'ofx-mini', onClick: addParameter }, t('wf.addParameter')),
                 )
               : null,
           ),
           h(
             'div',
             { className: 'ofx-wf-saverow' },
-            h('span', null, 'Save to:'),
+            h('span', null, t('wf.saveTo')),
             h(
               'select',
               { value: scope, onChange: (event) => setScope(event.target.value) },
-              h('option', { value: 'global' }, 'Global — $DSH_HOME/openfox/workflows'),
-              initial.canProject ? h('option', { value: 'project' }, 'Project — .openfox/workflows') : null,
+              h('option', { value: 'global' }, t('wf.scopeGlobal')),
+              initial.canProject ? h('option', { value: 'project' }, t('wf.scopeProject')) : null,
             ),
             h('span', { className: 'ofx-spacer' }),
-            h('button', { type: 'button', className: 'ofx-mini', onClick: toggleJson }, mode === 'json' ? 'Vue blocs' : 'Vue JSON'),
+            h('button', { type: 'button', className: 'ofx-mini', onClick: toggleJson }, mode === 'json' ? t('wf.blockView') : t('wf.jsonView')),
           ),
         ),
         mode === 'json'
@@ -2070,7 +2854,7 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { className: 'ofx-actions' },
-                h('button', { type: 'button', className: 'ofx-secondary', onClick: toggleJson }, 'Revenir aux blocs'),
+                h('button', { type: 'button', className: 'ofx-secondary', onClick: toggleJson }, t('wf.blockView')),
               ),
             )
           : h(
@@ -2082,10 +2866,36 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { className: 'ofx-flow-head' },
-                  h('span', null, 'Flow'),
-                  h('button', { type: 'button', className: 'ofx-mini', onClick: addStep }, '+ Add Step'),
+                  h('span', null, t('wf.flow')),
+                  h(
+                    'div',
+                    { className: 'ofx-zoom' },
+                    h('button', {
+                      type: 'button',
+                      className: 'ofx-mini ofx-zoom-btn',
+                      title: t('wf.zoomOut'),
+                      disabled: zoom <= ZOOM_MIN,
+                      onClick: () => setZoom((value) => Math.max(ZOOM_MIN, Math.round((value - ZOOM_STEP) * 100) / 100)),
+                    }, '\u2212'),
+                    h('span', { className: 'ofx-zoom-level', title: t('wf.zoom') }, Math.round(zoom * 100) + '%'),
+                    h('button', {
+                      type: 'button',
+                      className: 'ofx-mini ofx-zoom-btn',
+                      title: t('wf.zoomIn'),
+                      disabled: zoom >= ZOOM_MAX,
+                      onClick: () => setZoom((value) => Math.min(ZOOM_MAX, Math.round((value + ZOOM_STEP) * 100) / 100)),
+                    }, '+'),
+                    h('button', { type: 'button', className: 'ofx-mini', onClick: addStep }, t('wf.addStep')),
+                  ),
                 ),
-                h(FlowCanvas, { def, selection, onSelect: setSelection, onMove: moveNode, onConnect: connect }),
+                h(FlowCanvas, {
+                  def,
+                  selection,
+                  onSelect: setSelection,
+                  onMove: moveNode,
+                  onConnect: connect,
+                  zoom,
+                }),
               ),
               h(PropertiesPanel, { def, selection, actions }),
             ),
@@ -2101,9 +2911,9 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'ofx-actions' },
-            h('button', { type: 'button', className: 'ofx-secondary', onClick: onCancel }, 'Close'),
-            h('button', { type: 'button', className: 'ofx-secondary', disabled: busy, onClick: () => void save(false) }, busy ? 'Enregistrement…' : 'Save'),
-            h('button', { type: 'button', className: 'ofx-primary', disabled: busy, onClick: () => void save(true) }, 'Save & Close'),
+            h('button', { type: 'button', className: 'ofx-secondary', onClick: onCancel }, t('wf.close')),
+            h('button', { type: 'button', className: 'ofx-secondary', disabled: busy, onClick: () => void save(false) }, busy ? t('wf.saving') : t('wf.saveKeep')),
+            h('button', { type: 'button', className: 'ofx-primary', disabled: busy, onClick: () => void save(true) }, t('wf.saveClose')),
           ),
         ),
       )
@@ -2121,6 +2931,7 @@ window.__ModuleLoader__.load({
     const COMMAND_TEMPLATE = { id: 'my-command', name: 'My command', description: 'What it does', prompt: '' }
 
     function CommandEditor({ sessionId, initial, onDone, onCancel }) {
+      useLanguage()
       const [id, setId] = React.useState(initial.id ?? '')
       const [name, setName] = React.useState(initial.name ?? '')
       const [description, setDescription] = React.useState(initial.description ?? '')
@@ -2152,33 +2963,45 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'ofx-editor' },
         h(
-          'label',
-          { className: 'ofx-field' },
-          'Identifiant (slug [a-z0-9-])',
+          Field,
+          {
+            label: t('cmd.field.id'),
+            info: t('info.cmdId'),
+          },
           h('input', { value: id, spellCheck: false, onChange: (event) => setId(event.target.value.trim()) }),
         ),
-        h('label', { className: 'ofx-field' }, 'Nom', h('input', { value: name, onChange: (event) => setName(event.target.value) })),
         h(
-          'label',
-          { className: 'ofx-field' },
-          'Description',
+          Field,
+          { label: t('cmd.field.name'), info: t('info.cmdName') },
+          h('input', { value: name, onChange: (event) => setName(event.target.value) }),
+        ),
+        h(
+          Field,
+          {
+            label: t('wf.field.description'),
+            info: t('info.cmdDescription'),
+          },
           h('input', { value: description, onChange: (event) => setDescription(event.target.value) }),
         ),
         h(
-          'label',
-          { className: 'ofx-field' },
-          'Portée',
+          Field,
+          {
+            label: t('cmd.field.scope'),
+            info: t('info.cmdScope'),
+          },
           h(
             'select',
             { value: scope, onChange: (event) => setScope(event.target.value) },
-            h('option', { value: 'project' }, 'Project — .openfox/commands du workspace'),
-            h('option', { value: 'global' }, 'Global — $DSH_HOME/openfox/commands'),
+            h('option', { value: 'project' }, t('cmd.scopeProject')),
+            h('option', { value: 'global' }, t('cmd.scopeGlobal')),
           ),
         ),
         h(
-          'label',
-          { className: 'ofx-field' },
-          'Prompt injecté',
+          Field,
+          {
+            label: t('cmd.field.prompt'),
+            info: t('info.cmdPrompt'),
+          },
           h('textarea', {
             className: 'ofx-textarea',
             value: prompt,
@@ -2190,13 +3013,14 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'ofx-actions' },
-          h('button', { type: 'button', className: 'ofx-secondary', onClick: onCancel }, 'Annuler'),
-          h('button', { type: 'button', className: 'ofx-primary', disabled: busy, onClick: save }, busy ? 'Enregistrement…' : 'Enregistrer'),
+          h('button', { type: 'button', className: 'ofx-secondary', onClick: onCancel }, t('wf.cancel')),
+          h('button', { type: 'button', className: 'ofx-primary', disabled: busy, onClick: save }, busy ? t('wf.saving') : t('wf.save')),
         ),
       )
     }
 
     function ManageModal({ sessionId, initialEditId, canProject, mode, onClose }) {
+      useLanguage()
       const [workflows, setWorkflows] = React.useState(null)
       const [error, setError] = React.useState('')
       const [attempt, setAttempt] = React.useState(0)
@@ -2274,6 +3098,16 @@ window.__ModuleLoader__.load({
       const openNew = (scope) => {
         const draft = JSON.parse(JSON.stringify(TEMPLATE))
         draft.metadata.id = uniqueId(draft.metadata.id)
+        // The template is authored copy, not user content: localize it here so
+        // a new workflow opens in the language the editor is already showing.
+        draft.metadata.name = t('wf.template.name')
+        draft.metadata.description = t('wf.template.description')
+        for (const step of draft.steps) {
+          if (step.id === 'build') {
+            step.name = t('wf.template.stepName')
+            step.prompt = t('wf.template.prompt')
+          }
+        }
         setView({
           kind: 'editor',
           initial: {
@@ -2290,7 +3124,7 @@ window.__ModuleLoader__.load({
           const payload = await json(await fetch(withSession(`${BASE}/workflow?id=${encodeURIComponent(workflow.id)}`, sessionId)))
           const draft = JSON.parse(payload.text)
           const newId = uniqueId(`${workflow.id}-copy`)
-          draft.metadata = { ...(draft.metadata ?? {}), id: newId, name: `${workflow.name ?? workflow.id} (copy)` }
+          draft.metadata = { ...(draft.metadata ?? {}), id: newId, name: t('wf.copySuffix', { name: workflow.name ?? workflow.id }) }
           setView({
             kind: 'editor',
             initial: { id: newId, scope: canProject ? 'project' : 'global', definition: draft, canProject },
@@ -2301,7 +3135,7 @@ window.__ModuleLoader__.load({
       }
 
       const remove = async (workflow) => {
-        if (!window.confirm(`Supprimer « ${workflow.name ?? workflow.id} » (${workflow.tier}) ?`)) return
+        if (!window.confirm(t('confirm.deleteWorkflow', { name: workflow.name ?? workflow.id, tier: workflow.tier }))) return
         try {
           await json(
             await fetch(`${BASE}/workflow/delete`, {
@@ -2322,7 +3156,12 @@ window.__ModuleLoader__.load({
       const openCommandNew = (scope) =>
         setView({
           kind: 'command-edit',
-          initial: { ...COMMAND_TEMPLATE, scope: scopeFor(scope) },
+          initial: {
+            ...COMMAND_TEMPLATE,
+            name: t('cmd.template.name'),
+            description: t('cmd.template.description'),
+            scope: scopeFor(scope),
+          },
         })
 
       const readCommand = async (command) =>
@@ -2352,7 +3191,7 @@ window.__ModuleLoader__.load({
             initial: {
               ...payload.command,
               id: `${command.id}-copy`,
-              name: `${command.name ?? command.id} (copy)`,
+              name: t('wf.copySuffix', { name: command.name ?? command.id }),
               scope: canProject ? 'project' : 'global',
             },
           })
@@ -2368,16 +3207,16 @@ window.__ModuleLoader__.load({
           kind: 'command-edit',
           initial: {
             id: `${command.id}-custom`,
-            name: `${command.name ?? command.id} (copy)`,
+            name: t('wf.copySuffix', { name: command.name ?? command.id }),
             description: source === undefined ? '' : source.detail,
-            prompt: source === undefined ? '' : source.prompt,
+            prompt: source === undefined ? '' : commandPrompt(source),
             scope: canProject ? 'project' : 'global',
           },
         })
       }
 
       const removeCommand = async (command) => {
-        if (!window.confirm(`Supprimer la commande « ${command.name ?? command.id} » (${command.tier}) ?`)) return
+        if (!window.confirm(t('confirm.deleteCommand', { name: command.name ?? command.id, tier: command.tier }))) return
         try {
           await json(
             await fetch(`${BASE}/command/delete`, {
@@ -2418,7 +3257,7 @@ window.__ModuleLoader__.load({
             {
               type: 'button',
               className: 'ofx-icon',
-              title: builtIn ? 'Éditer (crée une copie éditable)' : 'Éditer',
+              title: builtIn ? t('wf.editCreatesCopy') : t('wf.edit'),
               onClick: () => (builtIn ? openCommandCloneBuiltIn(command) : void openCommandEdit(command)),
             },
             ICON_EDIT,
@@ -2428,7 +3267,7 @@ window.__ModuleLoader__.load({
             {
               type: 'button',
               className: 'ofx-icon',
-              title: builtIn ? 'Cloner en commande éditable' : 'Cloner',
+              title: builtIn ? t('wf.clone') : t('wf.clone'),
               onClick: () => (builtIn ? openCommandCloneBuiltIn(command) : void openCommandClone(command)),
             },
             ICON_COPY,
@@ -2438,7 +3277,7 @@ window.__ModuleLoader__.load({
             {
               type: 'button',
               className: 'ofx-icon is-danger',
-              title: builtIn ? 'Commande fournie par le plugin — non supprimable' : 'Supprimer',
+              title: builtIn ? t('wf.deleteBuiltin') : t('wf.delete'),
               disabled: builtIn,
               onClick: () => {
                 if (!builtIn) void removeCommand(command)
@@ -2475,34 +3314,34 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'ofx-empty' },
           label,
-          h('button', { type: 'button', className: 'ofx-foot-action', onClick: () => openCommandNew(scope) }, '+ Ajouter'),
+          h('button', { type: 'button', className: 'ofx-foot-action', onClick: () => openCommandNew(scope) }, t('wf.add')),
         )
 
       const storedCommands = commands ?? []
       const globalCommands = storedCommands.filter((command) => command.tier !== 'project')
       const projectCommands = storedCommands.filter((command) => command.tier === 'project')
-      const builtInCommands = COMMANDS.map((entry) => ({ id: entry.id, name: entry.label, description: entry.detail }))
+      const builtInCommands = COMMANDS.map((entry) => ({ id: entry.id, name: commandLabel(entry), description: entry.detail }))
 
       const commandsBody = h(
         'div',
         { className: 'ofx-modal-body' },
         commandError === '' ? null : h('div', { className: 'ofx-error' }, commandError),
-        h('div', { className: 'ofx-section' }, 'Built-in'),
+        h('div', { className: 'ofx-section' }, t('tier.bundled')),
         commandCards(builtInCommands, 'bundled', 'builtin'),
-        h('div', { className: 'ofx-section' }, 'Global'),
+        h('div', { className: 'ofx-section' }, t('tier.global')),
         commands === null
-          ? h('div', { className: 'ofx-empty' }, 'Chargement…')
+          ? h('div', { className: 'ofx-empty' }, t('app.loading'))
           : globalCommands.length === 0
-            ? emptySection('Aucune commande globale.', 'global')
+            ? emptySection(t('cmd.noneGlobal'), 'global')
             : commandCards(globalCommands, 'global', 'full'),
-        h('div', { className: 'ofx-section' }, 'Project'),
+        h('div', { className: 'ofx-section' }, t('tier.project')),
         projectCommands.length === 0
-          ? emptySection('Aucune commande de projet.', 'project')
+          ? emptySection(t('cmd.noneProject'), 'project')
           : commandCards(projectCommands, 'project', 'full'),
         h(
           'div',
           { className: 'ofx-empty' },
-          "Une commande est un prompt réutilisable : `/openfox run <id>` l'injecte dans la conversation.",
+          t('cmd.hint'),
         ),
       )
 
@@ -2534,30 +3373,30 @@ window.__ModuleLoader__.load({
               { className: 'ofx-modal-body' },
               error === '' ? null : h('div', { className: 'ofx-error' }, error),
               workflows === null
-                ? h('div', { className: 'ofx-empty' }, 'Chargement…')
+                ? h('div', { className: 'ofx-empty' }, t('app.loading'))
                 : SECTIONS.map((tier) =>
                     grouped[tier].length === 0
                       ? h(
                           React.Fragment,
                           { key: tier },
-                          h('div', { className: 'ofx-section' }, TIER_LABEL[tier]),
+                          h('div', { className: 'ofx-section' }, tierLabel(tier)),
                           h(
                             'div',
                             { className: 'ofx-empty' },
-                            'Aucun workflow.',
+                            t('wf.none'),
                             tier === 'bundled'
                               ? null
                               : h(
                                   'button',
                                   { type: 'button', className: 'ofx-foot-action', onClick: () => openNew(tier) },
-                                  '+ Ajouter',
+                                  t('wf.add'),
                                 ),
                           ),
                         )
                       : h(
                           React.Fragment,
                           { key: tier },
-                          h('div', { className: 'ofx-section' }, TIER_LABEL[tier]),
+                          h('div', { className: 'ofx-section' }, tierLabel(tier)),
                           grouped[tier].map((workflow) =>
                             h(
                               'div',
@@ -2572,19 +3411,23 @@ window.__ModuleLoader__.load({
                                   h('span', { className: 'ofx-card-name' }, workflow.name ?? workflow.id),
                                   h('span', { className: 'ofx-card-id' }, workflow.id),
                                 ),
-                                h('div', { className: 'ofx-card-desc' }, workflow.description ?? ''),
+                                // metadata.description: no div at all when empty,
+                                // so a description-less card keeps its compact height.
+                                String(workflow.description ?? '').trim() === ''
+                                  ? null
+                                  : h('div', { className: 'ofx-card-desc', title: workflow.description }, workflow.description),
                               ),
                               h(
                                 'div',
                                 { className: 'ofx-card-actions' },
                                 h(
                                   'button',
-                                  { type: 'button', className: 'ofx-icon', title: 'Éditer', onClick: () => void openEdit(workflow.id) },
+                                  { type: 'button', className: 'ofx-icon', title: t('wf.edit'), onClick: () => void openEdit(workflow.id) },
                                   ICON_EDIT,
                                 ),
                                 h(
                                   'button',
-                                  { type: 'button', className: 'ofx-icon', title: 'Cloner', onClick: () => void openClone(workflow) },
+                                  { type: 'button', className: 'ofx-icon', title: t('wf.clone'), onClick: () => void openClone(workflow) },
                                   ICON_COPY,
                                 ),
                                 h(
@@ -2592,7 +3435,7 @@ window.__ModuleLoader__.load({
                                   {
                                     type: 'button',
                                     className: 'ofx-icon is-danger',
-                                    title: tier === 'bundled' ? 'Un workflow built-in ne se supprime pas' : 'Supprimer',
+                                    title: tier === 'bundled' ? t('wf.deleteBuiltin') : t('wf.delete'),
                                     disabled: tier === 'bundled',
                                     onClick: () => void remove(workflow),
                                   },
@@ -2607,12 +3450,12 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { className: `ofx-modal${view.kind === 'editor' ? ' is-editor' : ''}`, role: 'dialog', 'aria-label': 'Workflows' },
+        { className: `ofx-modal${view.kind === 'editor' ? ' is-editor' : ''}`, role: 'dialog', 'aria-label': t('app.workflows') },
         h(
           'div',
           { className: 'ofx-modal-head' },
-          h('span', { className: 'ofx-modal-title' }, isCommands ? 'Commandes' : 'Workflows'),
-          h('button', { type: 'button', className: 'ofx-close', title: 'Fermer', onClick: onClose }, '✕'),
+          h('span', { className: 'ofx-modal-title' }, isCommands ? t('app.commands') : t('app.workflows')),
+          h('button', { type: 'button', className: 'ofx-close', title: t('wf.close'), onClick: onClose }, '✕'),
         ),
         view.kind === 'editor' || view.kind === 'command-edit'
           ? null
@@ -2623,13 +3466,13 @@ window.__ModuleLoader__.load({
                 'span',
                 null,
                 isCommands
-                  ? 'Commandes OpenFox : prompts réutilisables, stockés par portée.'
-                  : 'Les workflows définissent des processus agentiques multi-étapes avec des transitions conditionnelles.',
+                  ? t('cmd.hint')
+                  : t('wf.intro'),
               ),
               h(
                 'button',
                 { type: 'button', className: 'ofx-primary', onClick: () => (isCommands ? openCommandNew() : openNew()) },
-                '+ Nouveau',
+                t('app.new'),
               ),
             ),
         body,
@@ -2637,6 +3480,7 @@ window.__ModuleLoader__.load({
     }
 
     function Menu({ sessionId, canProject, onClose, onManage }) {
+      const language = useLanguage()
       const [tab, setTab] = React.useState('workflows')
       const [query, setQuery] = React.useState('')
       const [workflows, setWorkflows] = React.useState(null)
@@ -2654,7 +3498,7 @@ window.__ModuleLoader__.load({
             setWorkflows(Array.isArray(payload.workflows) ? payload.workflows : [])
           })
           .catch(() => {
-            if (alive) setError('Liste indisponible — vérifie que le plugin hôte est actif, puis réessaie.')
+            if (alive) setError(t('app.listUnavailable'))
           })
         return () => {
           alive = false
@@ -2692,11 +3536,12 @@ window.__ModuleLoader__.load({
 
       const rows = React.useMemo(() => {
         if (tab === 'commands') {
-          const builtIn = COMMANDS.filter((entry) => matches(`${entry.label} ${entry.detail}`)).map((entry) => ({
+          const builtIn = COMMANDS.filter((entry) => matches(`${commandLabel(entry)} ${entry.detail}`)).map((entry) => ({
             key: `builtin:${entry.id}`,
-            title: entry.label,
+            title: commandLabel(entry),
             sub: entry.detail,
             badge: '',
+            color: '',
             command: entry.detail.includes('<id>') ? null : entry.detail,
             run: null,
             edit: null,
@@ -2707,7 +3552,8 @@ window.__ModuleLoader__.load({
               key: `stored:${entry.tier}:${entry.id}`,
               title: entry.name ?? entry.id,
               sub: entry.description || entry.id,
-              badge: TIER_LABEL[entry.tier] ?? entry.tier ?? '',
+              badge: tierLabel(entry.tier) ?? entry.tier ?? '',
+              color: '',
               command: `/openfox run ${entry.id}`,
               run: { kind: 'command', id: entry.id },
               edit: () => onManage('commands', entry.id),
@@ -2720,12 +3566,14 @@ window.__ModuleLoader__.load({
             key: entry.id,
             title: entry.name ?? entry.id,
             sub: entry.description || entry.id,
-            badge: TIER_LABEL[entry.tier] ?? entry.tier ?? '',
+            badge: tierLabel(entry.tier) ?? entry.tier ?? '',
+            // The workflow's own colour when it sets one, otherwise its tier's.
+            color: dotColor({ color: entry.color, tier: entry.tier }),
             command: `/openfox start ${entry.id}`,
             run: { kind: 'workflow', id: entry.id },
             edit: () => onManage('workflows', entry.id),
           }))
-      }, [tab, workflows, commands, needle, onManage])
+      }, [tab, workflows, commands, needle, onManage, language])
 
       /** OpenFox launches from this list — copying a slash command is not a launch. */
       const execute = async (target) => {
@@ -2738,12 +3586,12 @@ window.__ModuleLoader__.load({
               'div',
               { className: 'ofx-empty' },
               h('div', null, error),
-              h('button', { type: 'button', className: 'ofx-retry', onClick: () => setAttempt((value) => value + 1) }, 'Réessayer'),
+              h('button', { type: 'button', className: 'ofx-retry', onClick: () => setAttempt((value) => value + 1) }, t('app.retry')),
             )
           : tab === 'workflows' && workflows === null
-            ? h('div', { className: 'ofx-empty' }, 'Chargement…')
+            ? h('div', { className: 'ofx-empty' }, t('app.loading'))
             : rows.length === 0
-              ? h('div', { className: 'ofx-empty' }, 'Aucun résultat')
+              ? h('div', { className: 'ofx-empty' }, t('app.noResult'))
               : rows.map((row) =>
                   h(
                     'button',
@@ -2766,8 +3614,11 @@ window.__ModuleLoader__.load({
                         }
                         onClose()
                       },
-                      title: row.run === null || row.run === undefined ? row.command ?? row.sub : `Lancer ${row.title}`,
+                      title: row.run === null || row.run === undefined ? row.command ?? row.sub : t('app.runHint', { name: row.title }),
                     },
+                    row.color === '' || row.color === undefined
+                      ? null
+                      : h('span', { className: 'ofx-row-dot', style: { background: row.color } }),
                     h(
                       'span',
                       { className: 'ofx-row-main' },
@@ -2776,13 +3627,13 @@ window.__ModuleLoader__.load({
                     ),
                     row.badge === '' ? null : h('span', { className: 'ofx-badge' }, row.badge),
                     row.edit === null
-                      ? h('span', { className: 'ofx-hint', title: 'Exécuter' }, '⏎')
+                      ? h('span', { className: 'ofx-hint', title: t('app.run') }, '⏎')
                       : h(
                           'span',
                           {
                             className: 'ofx-hint',
                             role: 'button',
-                            title: 'Éditer',
+                            title: t('wf.edit'),
                             onClick: (event) => {
                               event.stopPropagation()
                               row.edit()
@@ -2805,7 +3656,7 @@ window.__ModuleLoader__.load({
             value: query,
             autoFocus: true,
             spellCheck: false,
-            placeholder: tab === 'commands' ? 'Rechercher une commande…' : 'Rechercher un workflow…',
+            placeholder: tab === 'commands' ? t('app.searchCommand') : t('app.searchWorkflow'),
             onChange: (event) => setQuery(event.target.value),
           }),
         ),
@@ -2823,7 +3674,7 @@ window.__ModuleLoader__.load({
                 className: `ofx-tab${tab === key ? ' is-active' : ''}`,
                 onClick: () => setTab(key),
               },
-              key === 'commands' ? 'Commandes' : `Workflows${workflows === null ? '' : ` (${workflows.length})`}`,
+              key === 'commands' ? t('app.commands') : `${t('app.workflows')}${workflows === null ? '' : ` (${workflows.length})`}`,
             ),
           ),
         ),
@@ -2838,13 +3689,14 @@ window.__ModuleLoader__.load({
               className: 'ofx-foot-action',
               onClick: () => onManage(tab === 'commands' ? 'commands' : 'workflows', undefined),
             },
-            tab === 'commands' ? 'Gérer les commandes…' : 'Gérer les workflows…',
+            tab === 'commands' ? t('app.manageCommands') : t('app.manageWorkflows'),
           ),
         ),
       )
     }
 
     function Trigger(props) {
+      useLanguage()
       const sessionId = props === undefined || props === null ? undefined : props.sessionId
       const canProject = props === undefined || props === null ? false : props.canProject === true
       // This slot always receives the session id; the dock relies on it.
@@ -2853,6 +3705,18 @@ window.__ModuleLoader__.load({
       const [anchor, setAnchor] = React.useState(null)
       const [manage, setManage] = React.useState(null)
       const buttonRef = React.useRef(null)
+
+      // The button is positioned against the composer card. When another host
+      // renders this slot without a positioned card, fall back to the inline
+      // layout instead of pinning the button to some far ancestor.
+      React.useEffect(() => {
+        const node = buttonRef.current
+        if (node === null || node === undefined) return
+        const anchor = node.offsetParent
+        const anchored =
+          anchor !== null && anchor !== undefined && String(anchor.className ?? '').includes('_card')
+        node.setAttribute('data-ofx-anchored', anchored ? 'true' : 'false')
+      }, [])
 
       const toggle = () => {
         const rect = buttonRef.current?.getBoundingClientRect()
@@ -2904,12 +3768,19 @@ window.__ModuleLoader__.load({
             ref: buttonRef,
             type: 'button',
             className: 'ofx-trigger',
-            title: 'OpenFox — commandes et workflows',
+            title: t('app.title'),
+            'aria-label': t('app.title'),
             'aria-haspopup': 'dialog',
             'aria-expanded': open,
             onClick: toggle,
           },
-          '⋯',
+          h(
+            'span',
+            { className: 'ofx-trigger-dots', 'aria-hidden': true },
+            h('span', { className: 'ofx-trigger-dot' }),
+            h('span', { className: 'ofx-trigger-dot' }),
+            h('span', { className: 'ofx-trigger-dot' }),
+          ),
         ),
         open && anchor !== null
           ? ReactDOM.createPortal(
@@ -2930,6 +3801,10 @@ window.__ModuleLoader__.load({
             )
           : null,
         manageLayer,
+        // The tooltip bubble lives directly on <body>, beside the modal — never
+        // inside it — so the modal's transform cannot trap it and no scrolling
+        // panel can clip it.
+        ReactDOM.createPortal(h(TipLayer, null), document.body),
       )
     }
 
@@ -2949,12 +3824,35 @@ window.__ModuleLoader__.load({
         ManageModal,
         WorkflowBar,
       }
-      window.__OPENFOX_DEBUG__.pure = { normalizeDefinition, layoutWorkflow, buildDocument, conditionLabel, conditionDefaults }
+      window.__OPENFOX_DEBUG__.pure = { normalizeDefinition, layoutWorkflow, buildDocument, conditionLabel, conditionDefaults, nodeHeight }
+      window.__OPENFOX_DEBUG__.pure.InfoTip = InfoTip
+      window.__OPENFOX_DEBUG__.pure.Field = Field
+      window.__OPENFOX_DEBUG__.pure.FieldWithTip = FieldWithTip
+      window.__OPENFOX_DEBUG__.pure.TipLayer = TipLayer
+      window.__OPENFOX_DEBUG__.i18n = { STRINGS, setLanguage, t, current: activeLanguage }
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'locale'],
       apply(ctx) {
+        // The DSH locale service owns the UI language (Settings → General):
+        // register the dictionaries so OpenFox follows a switch live, and keep
+        // the service for `t()` and for repainting mounted components.
+        localeFace = typeof ctx.get === 'function' ? ctx.get('locale') : ctx.locale
+        if (localeFace !== undefined && localeFace !== null && typeof localeFace.register === 'function') {
+          ctx.effect(() => {
+            try {
+              return localeFace.register(NS, { en: STRINGS.en, fr: STRINGS.fr })
+            } catch (error) {
+              // A re-apply (hot reload) can meet an already-registered namespace;
+              // the existing dictionaries and the local lookup keep working.
+              console.warn('openfox: dictionaries already registered', error)
+              return () => {}
+            }
+          }, 'openfox: dictionaries')
+        }
+        // Only the optional explicit override is read from the plugin config.
+        loadLanguage()
         ctx.effect(() => {
           const tag = document.createElement('style')
           tag.dataset.dshOpenfox = ''

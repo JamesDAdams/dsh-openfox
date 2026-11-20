@@ -61,8 +61,8 @@ affiche la raison.
 
 | Niveau | Emplacement | Remarques |
 | --- | --- | --- |
-| projet | `<workspace>/.openfox/workflows/{id}.workflow.json` | commité avec le dépôt, priorité maximale |
-| utilisateur | `$DSH_HOME/openfox/workflows/` | propre à la machine |
+| projet | `<workspace>/.dsh/workflows/{id}.workflow.json` | commité avec le dépôt, priorité maximale |
+| utilisateur | `$DSH_HOME/workflows/` | propre à la machine |
 | bundlé | `workflows/` de ce paquet | `build-verify` |
 
 Fusion par `metadata.id`, projet > utilisateur > bundlé. L'état d'exécution et les
@@ -132,12 +132,13 @@ vérificateur atterrit donc dans l'exécution qui l'a lancé, et non dans un ét
 | Clé | Défaut | Rôle |
 | --- | --- | --- |
 | `stateDir` | `$DSH_HOME/openfox/state` | stockage de l'état et des critères |
-| `userWorkflowDir` | `$DSH_HOME/openfox/workflows` | le niveau utilisateur |
+| `userWorkflowDir` | `$DSH_HOME/workflows` | le niveau utilisateur |
 | `bundledWorkflows` | `true` | inclure les workflows fournis |
-| `allowProjectWorkflows` | `true` | lire `<workspace>/.openfox/workflows` |
+| `allowProjectWorkflows` | `true` | lire `<workspace>/.dsh/workflows` |
 | `shellSteps` | `true` | exécuter les étapes `shell` |
 | `shellTimeoutMs` | `60000` | délai par défaut d'une étape shell |
 | `maxOutputChars` | `10000` | limite de troncature de la sortie |
+| `language` | `auto` | langue de l'interface : `en`, `fr`, ou `auto` (suit le navigateur) |
 
 ## Bouton ⋯ dans le composeur
 
@@ -175,6 +176,10 @@ Le slot `conversation.input.dock` affiche la barre d'OpenFox, alimentée par
 
 Éditer un workflow ouvre l'éditeur en blocs d'OpenFox, plus le JSON brut :
 
+- **En-tête** — `Name`, `Id`, `Description`, `Max iter.` et `Color` éditent `metadata` et
+  `settings`. La description s'affiche sous le nom du workflow dans la liste de gestion : c'est
+  la ligne qui explique ce que fait un workflow d'un coup d'œil ; la laisser vide garde la
+  carte compacte (aucune ligne vide n'est rendue).
 - **Canevas Flow** — un bloc par étape, coloré par type (agent, sub-agent, shell, user,
   parallel), une pastille `Start` au-dessus de l'étape d'entrée et une pastille `Done` sous le
   graphe. Chaque transition est tracée comme une courbe, avec sa condition en étiquette ; les
@@ -188,6 +193,12 @@ Le slot `conversation.input.dock` affiche la barre d'OpenFox, alimentée par
   sub-group, prompt avec les puces de variables (`{{workdir}}`, `{{criteriaList}}`,
   `{{modifiedFiles}}`, paramètres du workflow…), nudge prompt, et la liste des transitions.
   Sélectionner une transition édite sa condition, sa cible et son garde de sub-group.
+  Chaque propriété porte une petite infobulle ⓘ qui explique ce qu'elle fait et comment le
+  moteur l'utilise — la survoler ou la focaliser affiche l'explication.
+- **Description par élément** — chaque élément porte sa propre `description` : le workflow
+  lui-même (affichée dans la liste) et chaque étape (affichée sous son nom sur le bloc du
+  flow). La description d'étape documente pour l'humain ; le moteur ne la lit jamais, et la
+  laisser vide garde le bloc et le fichier enregistré compacts.
 - **Paramètres** — l'en-tête repliable `PARAMETERS (n)` édite `metadata.parameters`.
 - **Save to** — config globale ou projet, comme avant. `Vue JSON` bascule sur le document
   brut ; `Save` garde la fenêtre ouverte, `Save & Close` revient à la liste.
@@ -196,6 +207,27 @@ L'éditeur valide avant d'écrire : id slug, liste d'étapes non vide, ids uniqu
 transition vers une étape existante ou `$done`, étape d'entrée joignable. L'hôte revalide
 ensuite le même document avec le `validateWorkflow` du moteur.
 
+## Langue de l'interface
+
+Le plugin embarque deux dictionnaires, `en` et `fr`, couvrant chaque libellé,
+infobulle, fenêtre et message d'erreur de ses propres surfaces. Par défaut,
+OpenFox suit la langue de l'interface DSH (**Réglages → Général → Langue**) et se
+repeint immédiatement quand vous en changez. Réglez `language` dans la
+configuration du plugin uniquement pour figer l'habillage OpenFox indépendamment
+du shell :
+
+| Valeur | Effet |
+| --- | --- |
+| `auto` | suit la langue de l'interface DSH (par défaut) |
+| `en` | anglais pour OpenFox, quelle que soit la langue du shell |
+| `fr` | français pour OpenFox, quelle que soit la langue du shell |
+
+Le réglage est lu depuis `GET /api/dsh-openfox/config` au montage du plugin ; un
+`en`/`fr` explicite s'applique au prochain chargement de page, tandis qu'un
+changement de langue DSH est pris en compte immédiatement. Le *contenu* des
+workflows et des commandes (noms, prompts, descriptions que vous écrivez) n'est
+jamais traduit — seulement l'habillage du plugin.
+
 ## Commandes
 
 Une commande est un **prompt réutilisable**, stocké comme les workflows :
@@ -203,7 +235,7 @@ Une commande est un **prompt réutilisable**, stocké comme les workflows :
 | Niveau | Emplacement |
 | --- | --- |
 | global | `$DSH_HOME/openfox/commands/{id}.command.json` |
-| projet | `<workspace>/.openfox/commands/{id}.command.json` |
+| projet | `<workspace>/.dsh/commands/{id}.command.json` |
 
 Un fichier porte `{ "id", "name", "description", "prompt" }`. `/openfox run <id>` injecte le
 prompt dans la conversation (`agent.followup`), donc le modèle s'exécute.

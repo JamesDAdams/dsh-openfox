@@ -81,16 +81,22 @@ const rootNode = createRoot(container)
 let saved = null
 await act(async () => {
   rootNode.render(
-    React.createElement(components.WorkflowEditor, {
-      sessionId: 'interact',
-      initial,
-      onDone: () => {
-        saved = 'done'
-      },
-      onCancel: () => {
-        saved = 'cancel'
-      },
-    }),
+    React.createElement(
+      React.Fragment,
+      null,
+      React.createElement(components.WorkflowEditor, {
+        sessionId: 'interact',
+        initial,
+        onDone: () => {
+          saved = 'done'
+        },
+        onCancel: () => {
+          saved = 'cancel'
+        },
+      }),
+      // The bubble lives at the plugin root in the real app; mount it here too.
+      React.createElement(debug.pure.TipLayer, null),
+    ),
   )
 })
 
@@ -217,10 +223,10 @@ await act(async () => {
   transitionTitle.dispatchEvent(new win.MouseEvent('click', { bubbles: true }))
 })
 check('transition editor opens', container.textContent.includes('Condition'))
-check('transition editor lists goto targets', container.textContent.includes('$done — terminer'))
+check('transition editor lists goto targets', container.textContent.includes('$done — finish'))
 
 // ── JSON round-trip ───────────────────────────────────────────────────────
-const jsonButton = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Vue JSON')
+const jsonButton = [...container.querySelectorAll('button')].find((button) => button.textContent === 'JSON view')
 check('json toggle present', jsonButton !== undefined)
 await act(async () => {
   jsonButton.dispatchEvent(new win.MouseEvent('click', { bubbles: true }))
@@ -253,11 +259,29 @@ check(
   (routeDocument?.transitions ?? []).some((transition) => transition.goto === 'step'),
   JSON.stringify(routeDocument?.transitions?.map((transition) => transition.goto)),
 )
-const backButton = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Revenir aux blocs')
+const backButton = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Block view')
 await act(async () => {
   backButton.dispatchEvent(new win.MouseEvent('click', { bubbles: true }))
 })
 equal('back to blocks', nodes().length, beforeAdd + 1)
+
+// ── property help: hovering the ⓘ floats the explanation ───────────────────
+const tipButtons = [...container.querySelectorAll('.ofx-info')]
+check('the properties form exposes ⓘ controls', tipButtons.length > 0, `found ${tipButtons.length}`)
+check('no bubble floats before hovering', container.querySelector('.ofx-info-bubble') === null)
+const firstTip = tipButtons[0]
+await act(async () => {
+  firstTip.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true }))
+})
+const bubble = container.querySelector('.ofx-info-bubble')
+check('hovering ⓘ floats the explanation', bubble !== null)
+check('the bubble carries a real sentence', (bubble?.textContent ?? '').trim().length > 0, bubble?.textContent ?? '')
+check('the bubble is marked as a tooltip', bubble?.getAttribute('role') === 'tooltip')
+check('the bubble is positioned above the glyph', /left:.*px/.test(bubble?.getAttribute('style') ?? ''))
+await act(async () => {
+  firstTip.dispatchEvent(new win.MouseEvent('mouseout', { bubbles: true }))
+})
+check('leaving ⓘ removes the bubble', container.querySelector('.ofx-info-bubble') === null)
 
 if (failures.length > 0) {
   console.error(`${failures.length} / ${checks} checks failed:`)

@@ -13,6 +13,8 @@ import { render } from '../lib/template.js'
 import { evaluate } from '../lib/conditions.js'
 import { todoItemsFromCriteria, publishTodos } from '../lib/todos.js'
 import { personaFor, presetForAgentId } from '../lib/personas.js'
+import { LANGUAGES, resolveLanguage } from '../lib/i18n.js'
+import { commandDirectory } from '../lib/commands.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.dirname(here)
@@ -199,8 +201,47 @@ test('the patch declares every OpenFox agent preset', () => {
   assert.match(patch, /id: preset-openfox-explorer/)
 })
 
+test('project commands live under .dsh like workflows', () => {
+  const cwd = '/tmp/some-workspace'
+  const globalDir = '/home/user/.dsh/openfox/commands'
+  // Same tier root as workflows: <workspace>/.dsh/...
+  assert.equal(commandDirectory('project', { cwd, globalDir }), path.join(cwd, '.dsh', 'commands'))
+  assert.equal(commandDirectory('global', { cwd, globalDir }), globalDir)
+})
+
+test('the workflow summary carries its colour for the list', () => {
+  const withColour = { metadata: { id: 'c', color: '#22c55e' }, entryStep: 'a', steps: [{ id: 'a', transitions: [] }] }
+  assert.equal(summarize(withColour).color, '#22c55e')
+  // No colour declared: an empty string, so the client falls back to the tier.
+  const without = { metadata: { id: 'd' }, entryStep: 'a', steps: [{ id: 'a', transitions: [] }] }
+  assert.equal(summarize(without).color, '')
+})
+
+test('the UI language setting resolves to a shipped dictionary', () => {
+  assert.deepEqual(LANGUAGES, ['en', 'fr'])
+  assert.equal(resolveLanguage('en'), 'en')
+  assert.equal(resolveLanguage('fr'), 'fr')
+  // Case and whitespace are tolerated, anything unknown follows the DSH UI language.
+  assert.equal(resolveLanguage(' FR '), 'fr')
+  assert.equal(resolveLanguage('de'), 'auto')
+  assert.equal(resolveLanguage(''), 'auto')
+  assert.equal(resolveLanguage(undefined), 'auto')
+})
+
+test('the summary always exposes a string description for the card', () => {
+  // The ManageModal card renders summary.description directly, so it must never
+  // be undefined/null — an absent description becomes ''.
+  const bare = { metadata: { id: 'bare' }, entryStep: 'a', steps: [{ id: 'a', transitions: [] }] }
+  assert.equal(summarize(bare).description, '')
+  assert.equal(typeof summarize(bare).description, 'string')
+  const withDescription = { ...bare, metadata: { id: 'bare', description: 'Shown in the card.' } }
+  assert.equal(summarize(withDescription).description, 'Shown in the card.')
+  // A description-less workflow still resolves a usable name fallback.
+  assert.equal(summarize(bare).name, 'bare')
+})
+
 test('project tier overrides a bundled workflow by id', () => {
-  const dir = path.join(projectDir, '.openfox', 'workflows')
+  const dir = path.join(projectDir, '.dsh', 'workflows')
   fs.mkdirSync(dir, { recursive: true })
   const override = {
     metadata: { id: 'default', name: 'Overridden', description: 'project copy', version: '9.9.9' },
@@ -217,7 +258,7 @@ test('project tier overrides a bundled workflow by id', () => {
 })
 
 test('invalid files are skipped with a diagnostic', () => {
-  const dir = path.join(projectDir, '.openfox', 'workflows')
+  const dir = path.join(projectDir, '.dsh', 'workflows')
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, 'broken.workflow.json'), '{ not json', 'utf8')
   fs.writeFileSync(path.join(dir, 'empty.workflow.json'), JSON.stringify({ metadata: { id: 'empty' }, steps: [] }), 'utf8')
