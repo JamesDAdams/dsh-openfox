@@ -158,10 +158,21 @@ const editorHtml = renderToStaticMarkup(
 
 check('editor renders the workflow name', editorHtml.includes('Build &amp; Verify'))
 equal('editor renders one block per step', (editorHtml.match(/class="ofx-node[ "]/g) ?? []).length, definition.steps.length)
+// A plain "always" transition is left unlabelled: the arrow says it already.
+const conditioned = (step) =>
+  (step.transitions ?? []).filter((transition) => {
+    const when = transition?.when
+    const unconditional = when === null || typeof when !== 'object' || when.type === 'always'
+    return !unconditional || (typeof transition.subGroup === 'string' && transition.subGroup !== '')
+  }).length
 equal(
-  'editor renders one label per transition',
+  'editor labels every conditioned transition',
   (editorHtml.match(/ofx-edge-label/g) ?? []).length,
-  definition.steps.reduce((total, step) => total + step.transitions.length, 0),
+  definition.steps.reduce((total, step) => total + conditioned(step), 0),
+)
+check(
+  'an unconditional transition draws no label',
+  !/class="ofx-edge-label"[^>]*>always</.test(editorHtml),
 )
 check('editor renders the start pill', editorHtml.includes('>Start<'))
 check('editor renders the done pill', editorHtml.includes('>Done<'))
@@ -303,8 +314,38 @@ check(
 )
 check('the described layout is taller overall', describedLayout.size.height > plainLayout.size.height)
 check('the canvas grew to fit', describedLayout.size.height >= describedLayout.done.y)
-// The block element actually renders that height.
-check('the block renders its own height', /height:\s*\d+px/.test(describedHtml))
+
+// The description is shown in full: no clamp in the stylesheet, the whole text
+// is in the markup, and a block grows with every wrapped line.
+const descRule = (/\n\.ofx-node-desc \{([^}]*)\}/.exec(CLIENT_CSS) ?? [])[1] ?? ''
+const nodeRule = (/\n\.ofx-node \{([^}]*)\}/.exec(CLIENT_CSS) ?? [])[1] ?? ''
+check('the description rule exists', descRule !== '')
+check('the description is not clamped to two lines', !/line-clamp|overflow:\s*hidden/.test(descRule), descRule)
+check('the description wraps inside the block', /white-space:\s*normal/.test(descRule), descRule)
+check('a block only sets a minimum height', /min-height:\s*62px/.test(nodeRule) && !/[^-]height:/.test(nodeRule), nodeRule)
+
+const longDescription =
+  'Sub-agent qui va vérifier si les critères d’acceptation ont bien été validés par le workflow complet.'
+const longSteps = pure.normalizeDefinition({
+  ...definition,
+  steps: definition.steps.map((step, index) => (index === 0 ? { ...step, description: longDescription } : { ...step })),
+})
+const longHeight = pure.nodeHeight({ id: 'a', description: longDescription })
+check(
+  'a wrapped description grows the block by every line',
+  longHeight >= 62 + 3 * 14,
+  `${longHeight} for ${longDescription.length} characters`,
+)
+const longHtml = renderToStaticMarkup(
+  React.createElement(components.FlowCanvas, { def: longSteps, selection: null, onSelect: noop, onMove: noop, onConnect: noop, zoom: 1 }),
+)
+check('the full description is rendered', longHtml.includes(longDescription))
+check('the description is not cut with an ellipsis', !longHtml.includes('…'))
+equal(
+  'the block no longer pins its own height',
+  /<div class="ofx-node[^"]*" style="[^"]*height:/.test(longHtml),
+  false,
+)
 
 const agentHtml = renderToStaticMarkup(
   React.createElement(components.PropertiesPanel, {
@@ -359,7 +400,135 @@ const canvasHtml = renderToStaticMarkup(
 )
 check('canvas: start edge path', canvasHtml.includes('stroke-opacity="0.5"'))
 check('canvas: dashed back edge', canvasHtml.includes('stroke-dasharray="6 5"'))
+// A dashed back edge must run beside the cards, not behind them: its two control
+// points sit past the right edge of the rightmost block.
+const backEdgePaths = [...canvasHtml.matchAll(/<path[^>]*stroke-dasharray="6 5"[^>]*>/g)].map((match) => {
+  const path = /d="([^"]+)"/.exec(match[0])?.[1] ?? ''
+  return path.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? []
+})
+check('canvas: the back edge is drawn', backEdgePaths.length > 0)
+const columnRight = Math.max(...Object.values(layout.positions).map((position) => position.x)) + 214
+check(
+  'a back edge is routed outside the column',
+  backEdgePaths.every((points) => points[2] > columnRight && points[4] > columnRight),
+  `${JSON.stringify(backEdgePaths)} vs right edge ${columnRight}`,
+)
 check('canvas: selected edge label', canvasHtml.includes('ofx-edge-label is-selected'))
+
+// Condition labels: the whole condition is drawn (no ellipsis) and no label may
+// sit on a block or on another label, however dense the graph is.
+const edgeLabelRule = (/\n\.ofx-edge-label \{([^}]*)\}/.exec(CLIENT_CSS) ?? [])[1] ?? ''
+check('the label rule exists', edgeLabelRule !== '')
+check(
+  'a condition label is never truncated',
+  !/text-overflow|white-space:\s*nowrap|max-width/.test(edgeLabelRule),
+  edgeLabelRule,
+)
+
+const longCondition = {
+  type: 'metadata_all_in',
+  key: 'review_findings',
+  field: 'status',
+  values: ['resolved', 'dismissed'],
+}
+const denseDefinition = pure.normalizeDefinition({
+  entryStep: 'a',
+  steps: [
+    { id: 'a', name: 'A', type: 'agent', transitions: [{ goto: 'b', when: { type: 'always' } }] },
+    {
+      id: 'b',
+      name: 'B',
+      type: 'agent',
+      transitions: [
+        { goto: 'c', when: { type: 'step_result', result: 'success' } },
+        { goto: 'c', when: { type: 'step_result', result: 'completed' } },
+        { goto: 'c', when: { type: 'always' } },
+        { goto: 'b', when: { type: 'always' } },
+      ],
+    },
+    {
+      id: 'c',
+      name: 'C',
+      type: 'sub_agent',
+      description: 'A described block, so the rows below it start lower.',
+      transitions: [
+        { goto: 'd', when: { type: 'metadata_all_in', key: 'criteria', field: 'status', values: ['completed', 'passed'] } },
+        { goto: '$done', when: longCondition },
+      ],
+    },
+    {
+      id: 'd',
+      name: 'D',
+      type: 'user',
+      transitions: [
+        { goto: 'b', when: { type: 'always' } },
+        { goto: 'd', when: { type: 'always' } },
+        // A sub-group gate is information: it keeps its label.
+        { goto: '$done', when: { type: 'always' }, subGroup: 'publish' },
+      ],
+    },
+  ],
+})
+const denseLayout = pure.layoutWorkflow(denseDefinition)
+const denseHtml = renderToStaticMarkup(
+  React.createElement(components.FlowCanvas, {
+    def: denseDefinition,
+    selection: null,
+    onSelect: noop,
+    onMove: noop,
+    onConnect: noop,
+    zoom: 1,
+  }),
+)
+const boxes = (layout) => ({
+  blocks: Object.entries(layout.positions).map(([id, position]) => ({
+    id,
+    x: position.x - 4,
+    y: position.y - 4,
+    w: 214 + 8,
+    h: (layout.heights?.[id] ?? 62) + 8,
+  })),
+  pills: [
+    { id: 'start', x: layout.start.x, y: layout.start.y, w: 92, h: 34 },
+    { id: 'done', x: layout.done.x, y: layout.done.y, w: 92, h: 34 },
+  ],
+})
+const denseBoxes = boxes(denseLayout)
+const labelBoxes = [...denseHtml.matchAll(/<div class="ofx-edge-label[^"]*"[^>]*style="left:(-?\d+)px;top:(-?\d+)px;width:(\d+)px;height:(\d+)px"/g)].map(
+  (match) => ({
+    x: Number(match[1]) - Number(match[3]) / 2,
+    y: Number(match[2]) - Number(match[4]) / 2,
+    w: Number(match[3]),
+    h: Number(match[4]),
+  }),
+)
+equal('every conditioned transition carries a label', labelBoxes.length, 5)
+check('an unconditional transition draws no label', !labelBoxes.length || !denseHtml.includes('>always<'))
+check('a gated always transition keeps its label', denseHtml.includes('always · publish'))
+const hits = (left, right) =>
+  left.x < right.x + right.w && right.x < left.x + left.w && left.y < right.y + right.h && right.y < left.y + left.h
+check(
+  'no condition label sits on a block or a pill',
+  labelBoxes.every((label) => ![...denseBoxes.blocks, ...denseBoxes.pills].some((obstacle) => hits(label, obstacle))),
+  JSON.stringify(
+    labelBoxes.filter((label) => [...denseBoxes.blocks, ...denseBoxes.pills].some((obstacle) => hits(label, obstacle))),
+  ),
+)
+const labelCollisions = []
+for (let left = 0; left < labelBoxes.length; left += 1) {
+  for (let right = left + 1; right < labelBoxes.length; right += 1) {
+    if (hits(labelBoxes[left], labelBoxes[right])) labelCollisions.push([left, right])
+  }
+}
+check('no two condition labels overlap', labelCollisions.length === 0, JSON.stringify(labelCollisions))
+check(
+  'a long condition is drawn in full',
+  denseHtml.includes('review_findings.status ∈ {resolved, dismissed}'),
+)
+check(
+  'labels carry their text as a tooltip',
+  denseHtml.includes('title="review_findings.status ∈ {resolved, dismissed}"'),
+)
 
 const menuHtml = renderToStaticMarkup(
   React.createElement(components.Menu, { sessionId: 'render-test', canProject: true, onClose: noop, onManage: noop }),

@@ -784,7 +784,10 @@ window.__ModuleLoader__.load({
   display: flex; flex-direction: column; gap: 8px;
   padding: 12px 20px 10px; border-bottom: 1px solid var(--dsw-alias-border-l2);
 }
-.ofx-wf-grid { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+/* Top-align the header fields: the Description field is taller (two-row
+   textarea plus its hint), and bottom alignment would float its label above
+   the Name/Id/Max iter/Color rows. */
+.ofx-wf-grid { display: flex; gap: 10px 10px; align-items: flex-start; flex-wrap: wrap; }
 .ofx-field.is-grow { flex: 1 1 220px; min-width: 160px; }
 .ofx-field.is-size { flex: 0 0 86px; }
 .ofx-field.is-color { flex: 0 0 54px; }
@@ -850,9 +853,11 @@ window.__ModuleLoader__.load({
 .ofx-edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 .ofx-edge-hit { pointer-events: stroke; cursor: pointer; }
 .ofx-edge-label {
-  position: absolute; transform: translate(-50%, -50%); max-width: 190px;
-  font-size: 10px; padding: 1px 5px; border-radius: 6px; white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+  position: absolute; transform: translate(-50%, -50%); box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; gap: 0;
+  font-size: 10px; line-height: 13px; padding: 1px 5px; border-radius: 6px;
+  white-space: normal; text-align: center; overflow-wrap: anywhere;
+  pointer-events: none;
   background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-secondary);
 }
@@ -860,15 +865,17 @@ window.__ModuleLoader__.load({
 .ofx-node {
   position: absolute; box-sizing: border-box; display: flex; flex-direction: column;
   justify-content: center; gap: 2px; padding: 7px 11px; border-radius: 12px;
+  min-height: 62px;
   border: 1.5px solid; cursor: grab; user-select: none;
 }
 .ofx-node.is-selected { box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary); }
 .ofx-node-name { font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Per-step description: two clamped lines under the block name. */
+/* Per-step description: every line is shown in full. The block is not clamped:
+   its measured height feeds back into the canvas layout, so the rows below and
+   the outgoing edges stay clear of the text. */
 .ofx-node-desc {
-  margin-top: 2px; font-size: 10px; line-height: 1.35; opacity: .8;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  overflow: hidden;
+  margin-top: 2px; font-size: 10px; line-height: 14px; opacity: .85;
+  white-space: normal; overflow-wrap: anywhere;
 }
 .ofx-node-meta { display: flex; align-items: center; gap: 5px; font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .ofx-node-sub { opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1171,8 +1178,14 @@ window.__ModuleLoader__.load({
     const SLUG = /^[a-z0-9][a-z0-9-]*$/
     const NODE_W = 214
     const NODE_H = 62
-    // A described block is taller: two clamped lines under the name.
-    const DESC_EXTRA = 26
+    // A described block grows by one line of description per wrapped line.
+    const DESC_LINE_H = 14
+    const DESC_GAP = 2
+    // Glyphs a 10px description fits on one line of a 214px block (measured:
+    // 4.65px per glyph over a 190px content width, minus the waste of wrapping
+    // whole words). It only seeds the first paint: the mounted block then
+    // reports the height its text really needs.
+    const DESC_COLUMNS = 36
     const COL_GAP = 62
     const ROW_GAP = 74
     const PILL_W = 92
@@ -1288,16 +1301,49 @@ window.__ModuleLoader__.load({
       return source
     }
 
-    /** Height of one block: the description, when present, needs two more lines. */
+    /**
+     * Greedy word wrap used to estimate how many lines a description takes.
+     * Word-by-word, so a long sentence is counted the way the browser breaks
+     * it; a word wider than the block still consumes the lines it overflows.
+     */
+    function descriptionLines(text) {
+      const words = String(text ?? '').split(/\s+/).filter((word) => word !== '')
+      if (words.length === 0) return 0
+      let lines = 1
+      let used = 0
+      for (const word of words) {
+        const length = word.length
+        if (used === 0) used = length
+        else if (used + 1 + length <= DESC_COLUMNS) used += 1 + length
+        else {
+          lines += 1
+          used = length
+        }
+        while (used > DESC_COLUMNS) {
+          used -= DESC_COLUMNS
+          lines += 1
+        }
+      }
+      return lines
+    }
+
+    /**
+     * Height of one block. The whole description is shown, so the block grows
+     * with its wrapped line count instead of clamping the text.
+     */
     function nodeHeight(step) {
-      return NODE_H + (String(step?.description ?? '').trim() === '' ? 0 : DESC_EXTRA)
+      const lines = descriptionLines(step?.description)
+      return lines === 0 ? NODE_H : NODE_H + DESC_GAP + lines * DESC_LINE_H
     }
 
     /**
      * Column layout: shortest distance from the entry step. A saved position
      * (workflow.layout.nodes) wins over the computed one, so dragging sticks.
+     * `measured` carries the heights the mounted blocks reported, so a full
+     * description never overlaps the row below it; the estimate only seeds the
+     * first paint.
      */
-    function layoutWorkflow(input) {
+    function layoutWorkflow(input, measured) {
       const steps = Array.isArray(input?.steps) ? input.steps : []
       const byId = new Map(steps.map((step) => [String(step.id), step]))
       const entry = byId.has(String(input?.entryStep ?? '')) ? String(input.entryStep) : steps[0]?.id ?? ''
@@ -1343,9 +1389,13 @@ window.__ModuleLoader__.load({
       const rowGap = levels.length <= 3 ? 78 : levels.length === 4 ? 56 : levels.length === 5 ? 46 : 38
 
       // Blocks with a description are taller, so rows advance by the tallest
-      // block they contain instead of a fixed step.
+      // block they contain instead of a fixed step. A height measured in the
+      // DOM wins over the estimate: it is the height of the text in full.
       const heights = {}
-      for (const step of steps) heights[String(step.id)] = nodeHeight(step)
+      for (const step of steps) {
+        const reported = Number(measured?.[String(step.id)])
+        heights[String(step.id)] = Number.isFinite(reported) && reported > 0 ? Math.round(reported) : nodeHeight(step)
+      }
 
       let cursorY = 96
       for (const level of levels) {
@@ -1432,11 +1482,12 @@ window.__ModuleLoader__.load({
           back: false,
         }
       }
-      // Back edge: leave sideways, come back above the target.
-      const direction = end.x >= start.x ? 1 : -1
-      const bulge = start.x + direction * 74
-      const control1 = { x: bulge, y: start.y + 44 }
-      const control2 = { x: bulge, y: end.y - 44 }
+      // Back edge: leave the source sideways, run in the gutter to the right of
+      // the cards and come back into the target's top. The lane sits past the
+      // widest block so the dashed curve never disappears behind a card.
+      const lane = Math.max(from.x, box.x) + NODE_W + 78
+      const control1 = { x: lane, y: start.y + 44 }
+      const control2 = { x: lane, y: end.y - 44 }
       const at = cubicAt(start, control1, control2, end)
       return {
         d: `M ${start.x} ${start.y} C ${control1.x} ${control1.y}, ${control2.x} ${control2.y}, ${end.x} ${end.y}`,
@@ -1798,13 +1849,67 @@ window.__ModuleLoader__.load({
     // ── flow canvas ─────────────────────────────────────────────────────────
     function FlowCanvas({ def, selection, onSelect, onMove, onConnect, zoom }) {
       useLanguage()
-      const layout = React.useMemo(() => layoutWorkflow(def), [def])
+      // Blocks report the height their full description needs; the layout uses
+      // it so the rows below and the outgoing edges clear the text.
+      const [measured, setMeasured] = React.useState({})
+      const layout = React.useMemo(() => layoutWorkflow(def, measured), [def, measured])
       const scale = typeof zoom === 'number' && zoom > 0 ? zoom : 1
       const canvasRef = React.useRef(null)
       const stageRef = React.useRef(null)
       const linkRef = React.useRef(null)
       const [drag, setDrag] = React.useState(null)
       const [link, setLink] = React.useState(null)
+
+      // One observer for the whole canvas; the block refs stay stable per step
+      // so React does not re-observe them on every render.
+      const observerRef = React.useRef(null)
+      const nodeRefs = React.useRef(new Map())
+      const nodeRefCallbacks = React.useRef(new Map())
+
+      const readNodeHeights = React.useCallback((entries) => {
+        setMeasured((previous) => {
+          let next = null
+          for (const entry of entries) {
+            const id = entry.target.dataset.ofxStep
+            if (id === undefined) continue
+            const box = entry.borderBoxSize?.[0] ?? entry.borderBoxSize
+            const height = Math.round(Number(box?.blockSize ?? entry.target.offsetHeight))
+            if (!Number.isFinite(height) || height <= 0 || previous[id] === height) continue
+            next = { ...(next ?? previous), [id]: height }
+          }
+          return next ?? previous
+        })
+      }, [])
+
+      const observeNode = React.useCallback((id, element) => {
+        const previous = nodeRefs.current.get(id)
+        if (previous !== undefined && previous !== element) observerRef.current?.unobserve(previous)
+        if (element === null) {
+          nodeRefs.current.delete(id)
+          return
+        }
+        nodeRefs.current.set(id, element)
+        if (typeof ResizeObserver !== 'function') return
+        if (observerRef.current === null) observerRef.current = new ResizeObserver(readNodeHeights)
+        observerRef.current.observe(element)
+      }, [readNodeHeights])
+
+      const nodeRef = React.useCallback((id) => {
+        const cached = nodeRefCallbacks.current.get(id)
+        if (cached !== undefined) return cached
+        const callback = (element) => observeNode(id, element)
+        nodeRefCallbacks.current.set(id, callback)
+        return callback
+      }, [observeNode])
+
+      React.useEffect(
+        () => () => {
+          observerRef.current?.disconnect()
+          observerRef.current = null
+          nodeRefs.current.clear()
+        },
+        [],
+      )
 
       // Pointer to stage coordinates. The stage is measured directly instead of
       // the scrolling canvas: its own box already carries the scroll offset, the
@@ -1911,51 +2016,152 @@ window.__ModuleLoader__.load({
         })
       }
 
-      // Labels must not sit on a block or on each other: verify the midpoint,
-      // then step the label away until it is clear.
-      const boxes = [
+      // Condition labels carry the whole condition (no ellipsis) and must stay
+      // readable on a dense graph: every candidate spot is checked against the
+      // blocks, the pills, the labels already placed, the unrelated edges and
+      // the canvas bounds.
+      const overlaps = (left, right) =>
+        left.x < right.x + right.w && right.x < left.x + left.w && left.y < right.y + right.h && right.y < left.y + left.h
+      const obstructed = [
         ...Object.entries(layout.positions).map(([id, position]) => ({
           x: position.x - 4,
           y: position.y - 4,
           w: NODE_W + 8,
           h: (layout.heights?.[id] ?? NODE_H) + 8,
         })),
+        { x: layout.start.x, y: layout.start.y, w: PILL_W, h: PILL_H },
         { x: layout.done.x, y: layout.done.y, w: PILL_W, h: PILL_H },
       ]
-      const overlaps = (left, right) =>
-        left.x < right.x + right.w && right.x < left.x + left.w && left.y < right.y + right.h && right.y < left.y + left.h
+      // Sampled points of every curve: a label may sit on its own edge, never on
+      // another one.
+      const strokes = edges.map((edge) => {
+        const points = []
+        for (let step = 0; step <= 25; step += 1) points.push(edge.geometry.at(step / 25))
+        return points
+      })
+      // Glyph budget per character: the wider figure sizes the pill so no text
+      // is ever clipped, the narrower one decides whether it needs a second
+      // line (so an uppercase-heavy label does not get an empty second line).
+      const LABEL_CHAR_W = 5.6
+      const LABEL_WRAP_CHAR_W = 4.9
+      const LABEL_PAD = 14
+      const LABEL_MAX_W = 260
+      const LABEL_LINE_H = 13
+      const LABEL_H = 18
+      // Slack the canvas may grow by so a wide condition still finds a free
+      // spot beside its edge instead of landing on a block.
+      const LABEL_MARGIN_X = 260
+      const LABEL_MARGIN_Y = 80
+      // A label is one line until the text no longer fits, then it wraps.
+      const labelSize = (text) => {
+        const width = Math.min(LABEL_MAX_W, Math.round(text.length * LABEL_CHAR_W) + LABEL_PAD)
+        const needed = text.length * LABEL_WRAP_CHAR_W + LABEL_PAD
+        const lines = needed <= width ? 1 : Math.ceil(needed / width)
+        return { width, height: LABEL_H + (lines - 1) * LABEL_LINE_H }
+      }
       const placed = []
-      for (const edge of edges) {
-        const text = conditionLabel(edge.transition.when, edge.transition)
-        const width = Math.min(196, Math.round(text.length * 5.7) + 12)
-        const height = 18
-        const clear = (point) => {
-          const candidate = { x: point.x - width / 2, y: point.y - height / 2, w: width, h: height }
-          return !boxes.some((box) => overlaps(candidate, box)) && !placed.some((box) => overlaps(candidate, box))
-        }
-        // Walk along the curve first so a label always stays attached to its edge.
-        const lowest = edge.from.y + (layout.heights?.[edge.stepId] ?? NODE_H) + 10
-        const stops = []
+      const labelBox = (point, size) => ({
+        x: point.x - size.width / 2,
+        y: point.y - size.height / 2,
+        w: size.width,
+        h: size.height,
+      })
+      const fits = (box, ownStroke) => {
+        if (box.x < 2 || box.y < 2) return false
+        if (box.x + box.w > layout.size.width + LABEL_MARGIN_X - 2) return false
+        if (box.y + box.h > layout.size.height + LABEL_MARGIN_Y - 2) return false
+        if (obstructed.some((obstacle) => overlaps(box, obstacle))) return false
+        if (placed.some((obstacle) => overlaps(box, obstacle))) return false
+        return !strokes.some(
+          (points, index) =>
+            index !== ownStroke &&
+            points.some(
+              (point) =>
+                point.x >= box.x - 1 && point.x <= box.x + box.w + 1 && point.y >= box.y - 1 && point.y <= box.y + box.h + 1,
+            ),
+        )
+      }
+
+      for (const [edgeIndex, edge] of edges.entries()) {
+        // An unconditional transition says nothing worth a label: the arrow
+        // alone carries the meaning. A sub-group gate is information, so it
+        // keeps its label even when the condition is "always".
+        const when = edge.transition?.when
+        const unconditional = when === null || typeof when !== 'object' || when.type === 'always'
+        const gated = typeof edge.transition?.subGroup === 'string' && edge.transition.subGroup !== ''
+        if (unconditional && !gated) continue
+        const text = conditionLabel(when, edge.transition)
+        const size = labelSize(text)
+        const candidates = []
         if (edge.self) {
-          stops.push(edge.geometry.label)
+          const anchor = edge.geometry.label
+          const side = size.width / 2 + 10
+          for (const [dx, dy] of [
+            [0, 0],
+            [side, 0],
+            [-side, 0],
+            [side, 20],
+            [-side, 20],
+            [0, 24],
+            [side, -20],
+            [-side, -20],
+          ]) {
+            candidates.push({ x: anchor.x + dx, y: anchor.y + dy })
+          }
         } else {
-          for (const t of [edge.labelT, 0.5, 0.62, 0.3, 0.74, 0.4, 0.2, 0.86, 0.12, 0.92]) {
+          // Walk the curve, staying near the preferred point, then step aside
+          // from the stroke when another label already owns that spot.
+          for (const t of [edge.labelT, 0.5, 0.62, 0.38, 0.74, 0.26, 0.86, 0.14, 0.92, 0.08, 0.96]) {
             const point = edge.geometry.at(t)
-            if (point.y >= lowest) stops.push(point)
-            stops.push({ x: point.x, y: point.y + 12 })
+            const before = edge.geometry.at(Math.max(0, t - 0.03))
+            const after = edge.geometry.at(Math.min(1, t + 0.03))
+            const dx = after.x - before.x
+            const dy = after.y - before.y
+            const length = Math.hypot(dx, dy) || 1
+            const push = size.height / 2 + 6
+            candidates.push(point)
+            candidates.push({ x: point.x - (dy / length) * push, y: point.y + (dx / length) * push })
+            candidates.push({ x: point.x + (dy / length) * push, y: point.y - (dx / length) * push })
           }
         }
-        let anchor = stops.find((point) => clear(point)) ?? null
+        let anchor = candidates.find((candidate) => fits(labelBox(candidate, size), edgeIndex)) ?? null
         if (anchor === null) {
-          const base = edge.self ? edge.geometry.label : edge.geometry.at(0.5)
-          anchor = { x: base.x, y: Math.max(lowest, base.y) }
-          for (let attempt = 0; attempt < 8; attempt += 1) {
-            if (clear(anchor)) break
-            anchor = { x: anchor.x + (attempt % 2 === 0 ? 22 : -10), y: Math.max(lowest, anchor.y + 22) }
+          // Dense corner: widen the search ring by ring around the preferred
+          // point instead of dropping the label on top of a block.
+          const base = edge.self ? edge.geometry.label : edge.geometry.at(edge.labelT)
+          const stepX = size.width / 2 + 12
+          const stepY = size.height + 10
+          for (let ring = 1; ring <= 8 && anchor === null; ring += 1) {
+            for (const [dx, dy] of [
+              [0, ring * stepY],
+              [0, -ring * stepY],
+              [ring * stepX, 0],
+              [-ring * stepX, 0],
+              [ring * stepX, ring * stepY],
+              [-ring * stepX, ring * stepY],
+              [ring * stepX, -ring * stepY],
+              [-ring * stepX, -ring * stepY],
+            ]) {
+              const candidate = { x: base.x + dx, y: base.y + dy }
+              if (fits(labelBox(candidate, size), edgeIndex)) {
+                anchor = candidate
+                break
+              }
+            }
           }
         }
-        placed.push({ x: anchor.x - width / 2, y: anchor.y - height / 2, w: width, h: height })
-        edge.label = { x: anchor.x, y: anchor.y, text }
+        if (anchor === null) anchor = edge.self ? edge.geometry.label : edge.geometry.at(edge.labelT)
+        placed.push(labelBox(anchor, size))
+        edge.label = { x: anchor.x, y: anchor.y, text, width: size.width, height: size.height }
+      }
+
+      // A label placed in the margin is still part of the drawing: size the
+      // stage for it so the canvas can scroll to it.
+      const canvasSize = { width: layout.size.width, height: layout.size.height }
+      for (const edge of edges) {
+        if (edge.label === undefined) continue
+        canvasSize.width = Math.max(canvasSize.width, Math.ceil(edge.label.x + edge.label.width / 2) + 12)
+        canvasSize.height = Math.max(canvasSize.height, Math.ceil(edge.label.y + edge.label.height / 2) + 12)
       }
       const markerColors = [...new Set([...edges.map((edge) => edge.color), TYPE_COLOR.agent])]
       const markerId = (color) => `ofx-ar-${String(color).replace('#', '')}`
@@ -1978,8 +2184,8 @@ window.__ModuleLoader__.load({
           {
             className: 'ofx-zoom-frame',
             style: {
-              width: `${Math.round(layout.size.width * scale)}px`,
-              height: `${Math.round(layout.size.height * scale)}px`,
+              width: `${Math.round(canvasSize.width * scale)}px`,
+              height: `${Math.round(canvasSize.height * scale)}px`,
             },
           },
           h(
@@ -1988,8 +2194,8 @@ window.__ModuleLoader__.load({
             ref: stageRef,
             className: 'ofx-stage',
             style: {
-              width: `${layout.size.width}px`,
-              height: `${layout.size.height}px`,
+              width: `${canvasSize.width}px`,
+              height: `${canvasSize.height}px`,
               margin: '0',
               transform: `scale(${scale})`,
               transformOrigin: '0 0',
@@ -1997,7 +2203,7 @@ window.__ModuleLoader__.load({
           },
           h(
             'svg',
-            { className: 'ofx-edges', width: layout.size.width, height: layout.size.height },
+            { className: 'ofx-edges', width: canvasSize.width, height: canvasSize.height },
             h(
               'defs',
               null,
@@ -2085,12 +2291,13 @@ window.__ModuleLoader__.load({
               'div',
               {
                 key: `node:${step.id}`,
+                ref: nodeRef(String(step.id)),
+                'data-ofx-step': String(step.id),
                 className: `ofx-node${selected ? ' is-selected' : ''}`,
                 style: {
                   left: `${position.x}px`,
                   top: `${position.y}px`,
                   width: `${NODE_W}px`,
-                  height: `${layout.heights?.[String(step.id)] ?? NODE_H}px`,
                   borderColor: color,
                   background: hexTint(color, 0.16),
                 },
@@ -2101,11 +2308,12 @@ window.__ModuleLoader__.load({
                 },
               },
               h('div', { className: 'ofx-node-name' }, step.name || step.id),
-              // A step description is optional: rendered only when present so a
-              // block without one keeps its compact height on the canvas.
+              // A step description is optional. It is rendered in full: the
+              // block grows and its measured height feeds the layout, so no
+              // line is clipped and the next row stays clear.
               String(step.description ?? '').trim() === ''
                 ? null
-                : h('div', { className: 'ofx-node-desc', title: step.description }, step.description),
+                : h('div', { className: 'ofx-node-desc' }, step.description),
               h(
                 'div',
                 { className: 'ofx-node-meta', style: { color } },
@@ -2140,17 +2348,25 @@ window.__ModuleLoader__.load({
             },
             t('wf.done'),
           ),
-          edges.map((edge) =>
-            h(
-              'div',
-              {
-                key: `label:${edge.key}`,
-                className: `ofx-edge-label${edge.selected ? ' is-selected' : ''}`,
-                style: { left: `${Math.round(edge.label.x)}px`, top: `${Math.round(edge.label.y)}px` },
-              },
-              edge.label.text,
+          edges
+            .filter((edge) => edge.label !== undefined)
+            .map((edge) =>
+              h(
+                'div',
+                {
+                  key: `label:${edge.key}`,
+                  className: `ofx-edge-label${edge.selected ? ' is-selected' : ''}`,
+                  title: edge.label.text,
+                  style: {
+                    left: `${Math.round(edge.label.x)}px`,
+                    top: `${Math.round(edge.label.y)}px`,
+                    width: `${edge.label.width}px`,
+                    height: `${edge.label.height}px`,
+                  },
+                },
+                edge.label.text,
+              ),
             ),
-          ),
           ),
         ),
       )

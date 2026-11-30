@@ -42,6 +42,48 @@ const check = (name, condition, detail) => {
 const equal = (name, actual, expected) =>
   check(name, actual === expected, `attendu ${JSON.stringify(expected)}, reçu ${JSON.stringify(actual)}`)
 
+// The canvas reports block heights with a ResizeObserver. jsdom has none and no
+// layout engine, so the test supplies one and drives it by hand: that is how a
+// browser announces the height a full description needs.
+const layoutObservers = []
+class TestResizeObserver {
+  constructor(callback) {
+    this.callback = callback
+    this.targets = new Set()
+    layoutObservers.push(this)
+  }
+
+  observe(target) {
+    this.targets.add(target)
+  }
+
+  unobserve(target) {
+    this.targets.delete(target)
+  }
+
+  disconnect() {
+    this.targets.clear()
+  }
+}
+
+// Report measured heights for the blocks of one canvas, the way a browser would
+// after the text reflowed.
+const reportBlockHeights = async (host, heights) => {
+  await act(async () => {
+    for (const observer of layoutObservers) {
+      const entries = []
+      for (const [id, height] of Object.entries(heights)) {
+        for (const target of observer.targets) {
+          if (host.contains(target) && target.dataset.ofxStep === id) {
+            entries.push({ target, borderBoxSize: [{ blockSize: height }] })
+          }
+        }
+      }
+      if (entries.length > 0) observer.callback(entries)
+    }
+  })
+}
+
 // ── load the plugin with jsdom as its own window ──────────────────────────
 const debug = {}
 win.__OPENFOX_DEBUG__ = debug
@@ -58,6 +100,7 @@ const sandbox = {
   setTimeout,
   clearTimeout,
   requestAnimationFrame: (fn) => win.requestAnimationFrame(fn),
+  ResizeObserver: TestResizeObserver,
   fetch: async () => {
     throw new Error('network is disabled in the interaction test')
   },
@@ -206,7 +249,8 @@ equal('the router is selected again', container.querySelector('.ofx-props-body i
 const addStep = [...container.querySelectorAll('button')].find((button) => button.textContent === '+ Add Step')
 check('add step button', addStep !== undefined)
 const beforeAdd = nodes().length
-const edgeLabels = () => container.querySelectorAll('.ofx-edge-label').length
+// Count the drawn curves, not the labels: an unconditional transition has none.
+const edgeLabels = () => container.querySelectorAll('.ofx-edge-hit').length
 const beforeEdges = edgeLabels()
 await act(async () => {
   addStep.dispatchEvent(new win.MouseEvent('click', { bubbles: true }))
@@ -282,6 +326,68 @@ await act(async () => {
   firstTip.dispatchEvent(new win.MouseEvent('mouseout', { bubbles: true }))
 })
 check('leaving ⓘ removes the bubble', container.querySelector('.ofx-info-bubble') === null)
+
+// ── a step description is drawn in full and grows its block ───────────────
+// The description is no longer clamped: the whole sentence reaches the DOM, the
+// block has no fixed height, and the height the browser measures pushes the row
+// below down so the text never sits on top of another block.
+const longDescription =
+  'Sous-agent qui vérifie que les critères d’acceptation ont bien été validés, puis consigne le verdict dans les métadonnées de la session.'
+const describedDefinition = debug.pure.normalizeDefinition({
+  ...definition,
+  steps: definition.steps.map((step) =>
+    step.id === 'verify' ? { ...step, description: longDescription } : { ...step },
+  ),
+})
+const flowHost = win.document.createElement('div')
+win.document.body.appendChild(flowHost)
+const flowRoot = createRoot(flowHost)
+await act(async () => {
+  flowRoot.render(
+    React.createElement(components.FlowCanvas, {
+      def: describedDefinition,
+      selection: null,
+      onSelect: () => {},
+      onMove: () => {},
+      onConnect: () => {},
+      zoom: 1,
+    }),
+  )
+})
+const flowBlock = (id) => [...flowHost.querySelectorAll('.ofx-node')].find((node) => node.dataset.ofxStep === id)
+const styleTop = (element) => parseFloat(/top:\s*(-?[\d.]+)px/.exec(element?.getAttribute('style') ?? '')?.[1] ?? 'NaN')
+
+const describedBlock = flowBlock('verify')
+check('the described block is drawn', describedBlock !== undefined)
+equal(
+  'the whole description is in the block',
+  describedBlock?.querySelector('.ofx-node-desc')?.textContent,
+  longDescription,
+)
+equal(
+  'the block does not pin its own height',
+  /(^|;)\s*height:/.test(describedBlock?.getAttribute('style') ?? ''),
+  false,
+)
+
+const nextRowBefore = styleTop(flowBlock('code_review'))
+await reportBlockHeights(flowHost, { verify: 240 })
+const nextRowAfter = styleTop(flowBlock('code_review'))
+check(
+  'the measured description height pushes the next row down',
+  nextRowAfter > nextRowBefore,
+  `${nextRowBefore} → ${nextRowAfter}`,
+)
+check(
+  'the next row clears the measured block',
+  nextRowAfter >= styleTop(flowBlock('verify')) + 240,
+  `next row at ${nextRowAfter}, block ends at ${styleTop(flowBlock('verify')) + 240}`,
+)
+
+await act(async () => {
+  flowRoot.unmount()
+})
+flowHost.remove()
 
 if (failures.length > 0) {
   console.error(`${failures.length} / ${checks} checks failed:`)

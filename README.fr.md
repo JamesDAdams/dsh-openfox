@@ -182,9 +182,15 @@ Le slot `conversation.input.dock` affiche la barre d'OpenFox, alimentée par
   carte compacte (aucune ligne vide n'est rendue).
 - **Canevas Flow** — un bloc par étape, coloré par type (agent, sub-agent, shell, user,
   parallel), une pastille `Start` au-dessus de l'étape d'entrée et une pastille `Done` sous le
-  graphe. Chaque transition est tracée comme une courbe, avec sa condition en étiquette ; les
-  auto-boucles et les retours (verifier → builder) sont dessinés comme boucle et courbe
-  pointillée.
+  graphe. Chaque transition est tracée comme une courbe, étiquetée avec sa condition ; une
+  transition inconditionnelle `always` n'a pas d'étiquette (la flèche suffit), alors qu'un
+  garde de sub-group garde la sienne. Les auto-boucles et les retours (verifier → builder)
+  sont dessinés comme boucle et courbe pointillée, et un retour passe dans la gouttière à
+  droite des cartes au lieu de traverser derrière elles. Une étiquette de condition n'est jamais
+  tronquée : elle est dimensionnée sur son
+  texte (deux lignes si c'est long) et placée à l'écart des blocs, des pastilles, des autres
+  étiquettes et des courbes voisines — sur un graphe dense, le canevas s'élargit plutôt que de
+  poser une étiquette sur un bloc.
 - **Blocs** — glisser un bloc le déplace ; la position est enregistrée dans `layout.nodes`
   dans le fichier workflow, donc le graphe se rouvre tel quel. Glisser depuis le port du bas
   d'un bloc jusque sur un autre bloc (ou `Done`) crée une transition.
@@ -197,8 +203,11 @@ Le slot `conversation.input.dock` affiche la barre d'OpenFox, alimentée par
   moteur l'utilise — la survoler ou la focaliser affiche l'explication.
 - **Description par élément** — chaque élément porte sa propre `description` : le workflow
   lui-même (affichée dans la liste) et chaque étape (affichée sous son nom sur le bloc du
-  flow). La description d'étape documente pour l'humain ; le moteur ne la lit jamais, et la
-  laisser vide garde le bloc et le fichier enregistré compacts.
+  flow). La description d'étape s'affiche en entier : le bloc grandit pour tenir chaque ligne
+  repliée, et la hauteur mesurée par le navigateur revient dans le calcul du canvas pour que
+  les rangées suivantes et les flèches sortantes restent dégagées. La description d'étape
+  documente pour l'humain ; le moteur ne la lit jamais, et la laisser vide garde le bloc et
+  le fichier enregistré compacts.
 - **Paramètres** — l'en-tête repliable `PARAMETERS (n)` édite `metadata.parameters`.
 - **Save to** — config globale ou projet, comme avant. `Vue JSON` bascule sur le document
   brut ; `Save` garde la fenêtre ouverte, `Save & Close` revient à la liste.

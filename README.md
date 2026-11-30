@@ -180,8 +180,13 @@ Editing a workflow opens OpenFox's block editor rather than raw JSON:
   compact (no empty line is rendered).
 - **Flow canvas** — one block per step, coloured by type (agent, sub-agent, shell, user,
   parallel), a `Start` pill above the entry step and a `Done` pill below the graph. Each
-  transition is drawn as a curve with its condition as the label; self-loops and back edges
-  (verifier → builder) are drawn as loops and dashed curves.
+  transition is drawn as a curve, labelled with its condition; an unconditional `always`
+  transition is drawn without a label (the arrow already says it), while a sub-group gate
+  keeps one. Self-loops and back edges (verifier → builder) are drawn as loops and dashed
+  curves, and a back edge runs in the gutter to the right of the cards instead of crossing
+  behind them. A condition label is never truncated: it is sized to its text (wrapping on two lines when long) and placed clear of
+  the blocks, the pills, the other labels and the unrelated edges — on a dense graph the
+  canvas widens rather than dropping a label on top of a block.
 - **Blocks** — drag a block to move it; the position is saved in `layout.nodes` inside the
   workflow file, so the graph reopens where you left it. Drag from the block's bottom port
   onto another block (or `Done`) to create a transition.
@@ -192,8 +197,10 @@ Editing a workflow opens OpenFox's block editor rather than raw JSON:
   explaining what it does and how the engine uses it — hover or focus it to read it.
 - **Per-element description** — every element carries its own `description`: the workflow
   itself (shown in the manage list) and each step (shown under its name on the flow block).
-  Step descriptions are documentation for humans — the engine never reads them, and leaving
-  one empty keeps both the block and the saved file compact.
+  A step description is drawn in full: the block grows to fit every wrapped line, and the
+  height the browser measures feeds back into the canvas so the rows below and the outgoing
+  edges stay clear of the text. Step descriptions are documentation for humans — the engine
+  never reads them, and leaving one empty keeps both the block and the saved file compact.
 - **Parameters** — the collapsible `PARAMETERS (n)` header edits `metadata.parameters`.
 - **Save to** — global config or project, as before. `Vue JSON` switches to the raw document
   for hand-editing; `Save` keeps the modal open, `Save & Close` returns to the list.
